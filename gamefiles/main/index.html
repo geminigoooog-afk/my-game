@@ -394,6 +394,14 @@
   </div>
 </div>
 
+<div id="mobileControls" aria-label="スマホ操作">
+  <div id="virtualStick"><div id="virtualStickKnob"></div></div>
+  <div class="mobileActions">
+    <button data-mobile-action="fire">機銃</button><button data-mobile-action="missile">ミサイル</button><button data-mobile-action="target">ロック</button>
+    <button data-mobile-action="counter">CM</button><button data-mobile-action="flaps">フラップ</button><button data-mobile-action="brake">制動</button>
+  </div>
+</div>
+
 <div id="gVignette" style="position:fixed;inset:0;pointer-events:none;z-index:8;background:radial-gradient(ellipse,transparent 35%,rgba(0,0,0,.92));opacity:0"></div>
 <div id="menuOverlay">
   <div class="menuCard">
@@ -412,6 +420,18 @@
         <button class="btnSmall" id="resetSaveBtn">初期化</button>
       </div>
     </div>
+	    <div class="editPanel">
+	      <div class="editPanelTitle">エディットモード（開発済み機体のみ選択可）</div>
+	      <div class="editGrid">
+	        <label class="editField">ゲームモード<select id="matchModeSelect"><option value="normal">通常戦</option><option value="edit">エディット戦</option></select></label>
+	        <label class="editField">敵の数量<select id="enemyCountSelect"></select></label>
+	        <label class="editField">味方の数量<select id="allyCountSelect"></select></label>
+	        <label class="editField">敵の種類<select id="enemyTypeSelect"><option value="bot">ボット（AI）</option><option value="target">的（射撃検証用）</option></select></label>
+	        <label class="editField">敵開始位置<select id="enemyStartSelect"></select></label>
+	        <label class="editField">味方開始位置<select id="allyStartSelect"></select></label>
+	      </div>
+	      <div class="keybindPanel"><div class="editPanelTitle">キーバインド（入力欄を選択してキーを押す）</div><div id="keybindGrid" class="keybindGrid"></div></div>
+	    </div>
 
     <div id="resultStats" style="display:none;">
       <div class="statBox"><div class="num" id="resKills">0</div><div class="lbl">撃墜</div></div>
@@ -677,8 +697,11 @@
   // ==========================================
   // 2. SAVE STATE (Mods, Custom Missile Qty, Deck, Distance Mode)
   // ==========================================
-  const SAVE_KEY = 'sky_thunder_tree_save_v4';
-  let saveState = {
+	  const SAVE_KEY = 'sky_thunder_tree_save_v4';
+	  const DEFAULT_KEYBINDS = { throttleUp:'KeyW', throttleDown:'KeyS', rollLeft:'KeyA', rollRight:'KeyD', missile:'Space', target:'KeyF', radar:'KeyZ', lock:'KeyB', counter:'KeyH', flaps:'KeyG', brake:'KeyX', reload:'KeyR', missileKind:'KeyC', mute:'KeyM', missileCam:'KeyU', eject:'KeyJ' };
+	  const ACTION_LABELS = { throttleUp:'加速', throttleDown:'減速', rollLeft:'ロール左', rollRight:'ロール右', missile:'ミサイル', target:'目標切替', radar:'レーダー', lock:'ハードロック', counter:'対抗手段', flaps:'フラップ', brake:'エアブレーキ', reload:'リロード', missileKind:'ミサイル切替', mute:'ミュート', missileCam:'ミサイル視点', eject:'脱出' };
+	  const DEFAULT_MATCH_SETTINGS = { mode:'normal', enemyCount:10, allyCount:9, enemyType:'bot', enemyStartKm:10, allyStartKm:10 };
+	  let saveState = {
     rp: 0,
     unlocked: G1_IDS.slice(),
     mods: {},
@@ -686,7 +709,9 @@
     deck: ['ki10', 'ki10', 'ki10'],
     activeSlot: 0,
     distMode: 'rank',
-    sensitivity: 1.0
+	    sensitivity: 1.0,
+	    keybinds: Object.assign({}, DEFAULT_KEYBINDS),
+	    matchSettings: Object.assign({}, DEFAULT_MATCH_SETTINGS)
   };
   let inspectedPlaneId = 'ki10';
 
@@ -704,17 +729,36 @@
             deck: Array.isArray(p.deck) && p.deck.length === 3 ? p.deck : [p.unlocked[0], p.unlocked[0], p.unlocked[0]],
             activeSlot: Math.min(2, Math.max(0, Number(p.activeSlot) || 0)),
             distMode: p.distMode === 'fixed10' ? 'fixed10' : 'rank',
-            sensitivity: THREE.MathUtils.clamp(Number(p.sensitivity) || 1, 0.3, 2.2)
+	            sensitivity: THREE.MathUtils.clamp(Number(p.sensitivity) || 1, 0.3, 2.2),
+	            keybinds: Object.assign({}, DEFAULT_KEYBINDS, p.keybinds || {}),
+	            matchSettings: Object.assign({}, DEFAULT_MATCH_SETTINGS, p.matchSettings || {})
           };
         }
       }
     } catch (e) {}
     inspectedPlaneId = saveState.deck[saveState.activeSlot] || 'ki10';
   }
-  function saveProgress() {
+	  function saveProgress() {
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(saveState)); } catch (e) {}
   }
-  loadProgress();
+	  loadProgress();
+	  saveState.deck = saveState.deck.map(id => isFinite(saveState.unlocked.indexOf(id)) && saveState.unlocked.includes(id) ? id : (saveState.unlocked[0] || 'ki10'));
+	  function refreshEditControls() {
+	    const s = saveState.matchSettings;
+	    const fill = (id, max, value, suffix = '', step = 1) => { const el = document.getElementById(id); el.innerHTML = ''; for (let i = 0; i <= max; i += step) { const o = document.createElement('option'); o.value = i; o.textContent = suffix ? `${i}${suffix}` : i; el.appendChild(o); } el.value = String(Math.min(max, Math.max(0, Number(value)))); };
+	    document.getElementById('matchModeSelect').value = s.mode;
+	    fill('enemyCountSelect', 10, s.enemyCount, '機'); fill('allyCountSelect', 9, s.allyCount, '機');
+	    document.getElementById('enemyTypeSelect').value = s.enemyType;
+	    fill('enemyStartSelect', 30, s.enemyStartKm, ' km', 5); fill('allyStartSelect', 30, s.allyStartKm, ' km', 5);
+	    const grid = document.getElementById('keybindGrid'); grid.innerHTML = '';
+	    for (const [action, label] of Object.entries(ACTION_LABELS)) {
+	      const row = document.createElement('label'); row.className = 'keybindRow'; row.innerHTML = `<span>${label}</span><input data-bind-action="${action}" value="${saveState.keybinds[action] || DEFAULT_KEYBINDS[action]}" readonly>`;
+	      const input = row.querySelector('input'); input.onkeydown = e => { e.preventDefault(); saveState.keybinds[action] = e.code; input.value = e.code; saveProgress(); input.blur(); };
+	      grid.appendChild(row);
+	    }
+	  }
+	  function actionDown(action) { return !!keys[saveState.keybinds[action] || DEFAULT_KEYBINDS[action]]; }
+	  function isActionCode(code, action) { return code === (saveState.keybinds[action] || DEFAULT_KEYBINDS[action]); }
 
   function hasMod(planeId, modKey) {
     return Array.isArray(saveState.mods[planeId]) && saveState.mods[planeId].includes(modKey);
@@ -1282,7 +1326,8 @@
   let ARENA_RADIUS = 32000;   // 外部マップ使用時は maps.json の arenaRadius に切り替わる
   const AI_PERSONALITIES = ['bvr_high', 'standoff', 'interceptor', 'dogfighter', 'energy'];
 
-  let currentSpawnHalfDist = 4000;
+	  let currentSpawnHalfDist = 4000;
+	  let currentBlueSpawnHalfDist = 5000, currentRedSpawnHalfDist = 5000;
   let gameState = 'menu';
   let aircrafts = [], bullets = [], missiles = [], particles = [], debrisList = [], wrecks = [];
   let player = null;
@@ -1318,8 +1363,10 @@
     constructor(opts) {
       this.id = opts.id;
       this.callsign = opts.callsign;
-      this.team = opts.team;
-      this.isPlayer = !!opts.isPlayer;
+	      this.team = opts.team;
+	      this.isPlayer = !!opts.isPlayer;
+	      this.role = opts.role || 'bot';
+	      this.isTarget = this.role === 'target';
       this.spec = opts.spec;
       this.cfg = opts.cfg || getEffectiveConfig(this.spec);
       this.respawnsLeft = opts.respawnsLeft ?? MAX_RESPAWNS;
@@ -1428,7 +1475,8 @@
     spawn() {
       const isBlue = this.team === 'blue';
       const sx = (Math.random() - 0.5) * 3600;
-      const sz = (isBlue ? currentSpawnHalfDist : -currentSpawnHalfDist) + (Math.random() - 0.5) * 700;
+	      const halfDist = isBlue ? currentBlueSpawnHalfDist : currentRedSpawnHalfDist;
+	      const sz = (isBlue ? halfDist : -halfDist) + (Math.random() - 0.5) * 700;
       const groundH = Math.max(0, getTerrainHeight(sx, sz));
       const baseAlt = this.isPlayer ? 1000 : Math.min(8500, Math.max(1000, this.aiPreferredAlt * 0.5));
       const sy = groundH + baseAlt + Math.random() * 500;
@@ -1890,9 +1938,10 @@
           this.die(this.lastAttacker);
           return;
         }
-      } else {
-        if (this.isPlayer) this.updatePlayerControls(dt);
-        else this.updateAI(dt);
+	      } else {
+	        if (this.isPlayer) this.updatePlayerControls(dt);
+	        else if (this.isTarget) { this.vel.set(0, 0, 0); this.syncMesh(dt); return; }
+	        else this.updateAI(dt);
       }
 
       const fwd = this.getForward(_v1);
@@ -1930,8 +1979,8 @@
     }
 
     updatePlayerControls(dt) {
-      if (keys['KeyW']) { this.throttle = Math.min(1.0, this.throttle + dt * 0.65); this.wep = this.throttle >= 0.99; }
-      else if (keys['KeyS']) { this.wep = false; this.throttle = Math.max(0.1, this.throttle - dt * 0.65); }
+	      if (actionDown('throttleUp')) { this.throttle = Math.min(1.0, this.throttle + dt * 0.65); this.wep = this.throttle >= 0.99; }
+	      else if (actionDown('throttleDown')) { this.wep = false; this.throttle = Math.max(0.1, this.throttle - dt * 0.65); }
 
       const horizDist = Math.hypot(this.pos.x, this.pos.z);
       const warnEl = document.getElementById('boundaryWarn');
@@ -1957,8 +2006,8 @@
 
       const fwd = this.getForward(_v1), up = this.getUp(_v2), right = this.getRight(_v3);
       let rollInput = 0;
-      if (keys['KeyA']) rollInput += 1;
-      if (keys['KeyD']) rollInput -= 1;
+	      if (actionDown('rollLeft')) rollInput += 1;
+	      if (actionDown('rollRight')) rollInput -= 1;
 
       if (rollInput !== 0) {
         _q1.setFromAxisAngle(fwd, -rollInput * this.spec.rollRate * dt);
@@ -1985,7 +2034,7 @@
       }
       this.quat.normalize();
 
-      if (mouseLeft) this.fire();
+	      if (mouseLeft || actionDown('fire')) this.fire();
     }
 
     updateAI(dt) {
@@ -1994,7 +2043,7 @@
 
       if (!this.aiTarget || !this.aiTarget.alive || this.aiStateTimer <= 0) {
         this.aiStateTimer = 4.5 + Math.random() * 3.5;
-        const enemies = aircrafts.filter(a => a.alive && a.team !== this.team);
+	        const enemies = aircrafts.filter(a => a.alive && a.team !== this.team && !a.isTarget);
         if (enemies.length > 0) {
           const wingmen = aircrafts.filter(a => a.alive && a.team === this.team && a !== this);
           const score = target => {
@@ -2044,10 +2093,12 @@
         }
       }
 
-      const lowFuel = this.fuel < this.fuelMax * 0.16;
-      const badlyDamaged = this.hp < this.maxHp * 0.32 || this.broken.engine || this.brokenModules.hTail;
-      if ((lowFuel || badlyDamaged) && this.aiPhase !== 'evade') {
-        this.aiPhase = 'disengage'; this.aiPhaseTimer = Math.max(this.aiPhaseTimer, 5);
+	      const lowFuel = this.fuel < this.fuelMax * 0.08;
+	      const badlyDamaged = this.hp < this.maxHp * 0.20 || this.broken.engine || this.brokenModules.hTail;
+	      if ((lowFuel || badlyDamaged) && this.aiPhase !== 'evade') {
+	        this.aiPhase = 'disengage'; this.aiPhaseTimer = Math.max(this.aiPhaseTimer, 3.5);
+	      } else if (!lowFuel && !badlyDamaged && this.aiPhase === 'disengage' && this.aiPhaseTimer <= 0) {
+	        this.aiPhase = 'engage';
       }
       this.aiBurstTimer -= dt;
       if (this.aiBurstTimer <= 0) {
@@ -2731,7 +2782,7 @@
     const mslCamEl = document.getElementById('missileCamBanner');
 
     // Uボタン長押しによる飛翔体視点（三人称後方視点、操作不可）
-    if (keys['KeyU'] && !missileCamCancel && playerActiveMissile && missiles.includes(playerActiveMissile)) {
+	    if (actionDown('missileCam') && !missileCamCancel && playerActiveMissile && missiles.includes(playerActiveMissile)) {
       gazeEl.style.display = 'none';
       mslCamEl.style.display = 'block';
       const m = playerActiveMissile;
@@ -2938,7 +2989,7 @@
     const mins = Math.floor(matchTimeLeft / 60), secs = Math.floor(matchTimeLeft % 60);
     document.getElementById('matchTimer').textContent = `${String(mins).padStart(2,'0')}:${String(secs).padStart(2,'0')}`;
 
-    const usingMissileCam = keys['KeyU'] && !missileCamCancel && playerActiveMissile && missiles.includes(playerActiveMissile);
+	    const usingMissileCam = actionDown('missileCam') && !missileCamCancel && playerActiveMissile && missiles.includes(playerActiveMissile);
     if (player.alive && !usingMissileCam) {
       const aimScr = projectToScreen(player.pos.clone().addScaledVector(aimDir, 400));
       if (aimScr.inFront) {
@@ -3247,9 +3298,10 @@
   function isUnlocked(id) { return saveState.unlocked.includes(id); }
   function canResearch(plane) { return !isUnlocked(plane.id) && (!plane.req || isUnlocked(plane.req)); }
 
-  function renderHangar() {
-    document.getElementById('rpDisplay').textContent = saveState.rp;
-    document.getElementById('distModeSelect').value = saveState.distMode;
+	  function renderHangar() {
+	    document.getElementById('rpDisplay').textContent = saveState.rp;
+	    document.getElementById('distModeSelect').value = saveState.distMode;
+	    refreshEditControls();
     treeGrid.innerHTML = '';
     const insp0 = getPlaneById(inspectedPlaneId);
     if (!NATIONS[currentNation]) currentNation = insp0.nation;
@@ -3451,10 +3503,12 @@
   sensitivitySlider.value = Math.round((saveState.sensitivity || 1) * 100);
   document.getElementById('sensitivityValue').textContent = `${sensitivitySlider.value}%`;
   sensitivitySlider.oninput = e => { saveState.sensitivity = Number(e.target.value) / 100; document.getElementById('sensitivityValue').textContent = `${e.target.value}%`; saveProgress(); };
-  document.getElementById('distModeSelect').onchange = (e) => {
+	  document.getElementById('distModeSelect').onchange = (e) => {
     saveState.distMode = e.target.value;
-    saveProgress(); renderHangar();
-  };
+	    saveProgress(); renderHangar();
+	  };
+	  const editBindings = { matchModeSelect:'mode', enemyCountSelect:'enemyCount', allyCountSelect:'allyCount', enemyTypeSelect:'enemyType', enemyStartSelect:'enemyStartKm', allyStartSelect:'allyStartKm' };
+	  for (const [id, key] of Object.entries(editBindings)) document.getElementById(id).onchange = e => { saveState.matchSettings[key] = ['enemyCount','allyCount','enemyStartKm','allyStartKm'].includes(key) ? Number(e.target.value) : e.target.value; saveProgress(); renderHangar(); };
   document.getElementById('researchBtn').onclick = () => {
     const p = getPlaneById(inspectedPlaneId);
     if (!canResearch(p) || saveState.rp < p.rpCost) return;
@@ -3470,7 +3524,7 @@
   document.getElementById('bonusRpBtn').onclick = () => { saveState.rp += 1500; saveProgress(); renderHangar(); };
   document.getElementById('resetSaveBtn').onclick = () => {
     if (!confirm('開発・改修データと配備状況を1930年代の初期状態にリセットしますか？')) return;
-    saveState = { rp: 0, unlocked: G1_IDS.slice(), mods: {}, loadouts: {}, deck: ['ki10', 'ki10', 'ki10'], activeSlot: 0, distMode: 'rank', sensitivity: 1.0 };
+	    saveState = { rp: 0, unlocked: G1_IDS.slice(), mods: {}, loadouts: {}, deck: ['ki10', 'ki10', 'ki10'], activeSlot: 0, distMode: 'rank', sensitivity: 1.0, keybinds: Object.assign({}, DEFAULT_KEYBINDS), matchSettings: Object.assign({}, DEFAULT_MATCH_SETTINGS) };
     inspectedPlaneId = 'ki10'; saveProgress(); renderHangar();
   };
   window.addEventListener('resize', () => { if (menuOverlay.style.display !== 'none') requestAnimationFrame(drawTreeLines); });
@@ -3502,14 +3556,20 @@
     document.getElementById('killFeed').innerHTML = '';
   }
 
-  function startNewMatch() {
+	  function startNewMatch() {
     clearMatchEntities();
     matchTimeLeft = 900;
     playerStats = { kills: 0, deaths: 0, hits: 0, score: 0, rpEarned: 0, respawnsLeft: MAX_RESPAWNS, shots: 0, gunHits: 0, mslFired: 0, mslHits: 0, damage: 0 };
 
     const activeSpec = getPlaneById(saveState.deck[saveState.activeSlot]);
     const matchRank = activeSpec.rank, matchGen = activeSpec.gen;
-    currentSpawnHalfDist = Math.min((getSpawnSeparationKm(matchRank) * 1000) / 2, ARENA_RADIUS * 0.8);
+	    const ms = saveState.matchSettings || DEFAULT_MATCH_SETTINGS;
+	    const defaultKm = getSpawnSeparationKm(matchRank) / 2;
+	    const blueKm = ms.mode === 'edit' ? Number(ms.allyStartKm) : defaultKm;
+	    const redKm = ms.mode === 'edit' ? Number(ms.enemyStartKm) : defaultKm;
+	    currentBlueSpawnHalfDist = Math.min(Math.max(0, blueKm * 1000), ARENA_RADIUS * 0.8);
+	    currentRedSpawnHalfDist = Math.min(Math.max(0, redKm * 1000), ARENA_RADIUS * 0.8);
+	    currentSpawnHalfDist = (currentBlueSpawnHalfDist + currentRedSpawnHalfDist) * 0.5;
 
     player = new Aircraft({
       id: 'P1', callsign: 'YOU [P1]', team: 'blue', isPlayer: true,
@@ -3518,7 +3578,8 @@
     aircrafts.push(player);
 
     const allyNames = ['Viper-1', 'Falcon-2', 'Hawk-3', 'Eagle-4', 'Raven-5', 'Cobra-6', 'Lynx-7', 'Wolf-8', 'Fox-9', 'Owl-10'];
-    for (let i = 1; i <= 10; i++) {
+	    const allyCount = ms.mode === 'edit' ? Math.min(9, Math.max(0, Number(ms.allyCount))) : 9;
+	    for (let i = 1; i <= allyCount; i++) {
       const ai = getAiOpponentSpecForRank(matchGen);
       aircrafts.push(new Aircraft({
         id: 'A' + i, callsign: allyNames[i - 1] + ' (味方)', team: 'blue',
@@ -3527,11 +3588,12 @@
     }
 
     const enemyNames = ['Bandit-1', 'Reaper-2', 'Shadow-3', 'Ghost-4', 'Razor-5', 'Storm-6', 'Viper-7', 'Hydra-8', 'Jackal-9', 'Kite-10', 'Mantis-11'].map(n => n + ' (敵)');
-    for (let i = 0; i < 11; i++) {
-      const ai = getAiOpponentSpecForRank(matchGen);
-      aircrafts.push(new Aircraft({
-        id: 'E' + (i + 1), callsign: enemyNames[i], team: 'red',
-        spec: ai.spec, cfg: ai.cfg, respawnsLeft: MAX_RESPAWNS
+	    const enemyCount = ms.mode === 'edit' ? Math.min(10, Math.max(0, Number(ms.enemyCount))) : 10;
+	    for (let i = 0; i < enemyCount; i++) {
+	      const ai = getAiOpponentSpecForRank(matchGen);
+	      aircrafts.push(new Aircraft({
+	        id: 'E' + (i + 1), callsign: enemyNames[i], team: 'red',
+	        spec: ai.spec, cfg: ai.cfg, role: ms.mode === 'edit' ? ms.enemyType : 'bot', respawnsLeft: MAX_RESPAWNS
       }));
     }
 
@@ -3680,26 +3742,54 @@
     if (e.deltaY < 0) { player.throttle = Math.min(1.0, player.throttle + 0.08); if (player.throttle >= 0.99) player.wep = true; }
     else { player.wep = false; player.throttle = Math.max(0.1, player.throttle - 0.08); }
   }, { passive: true });
-  window.addEventListener('keydown', e => {
-    keys[e.code] = true;
-    if (gameState === 'playing') {
-      if (e.code === 'KeyF' || e.code === 'Tab') { e.preventDefault(); cycleTarget(); }
-      else if (e.code === 'Space' || e.code === 'KeyE') { e.preventDefault(); if (player && player.alive) player.launchMissile(); }
-      else if (e.code === 'KeyC') { if (player && player.alive) player.switchMissileKind(); }
-      else if (e.code === 'KeyZ') { toggleRadarMode(); }
-      else if (e.code === 'KeyB') { triggerHardLock(); }
-      else if (e.code === 'KeyH') { if (player && player.alive) player.deployCountermeasures(); }
-      else if (e.code === 'KeyG') { if (player && player.alive) player.toggleFlaps(); }
-      else if (e.code === 'KeyX') { if (player && player.alive) player.toggleAirBrake(); }
-      else if (e.code === 'KeyR' && player && player.alive) player.startReload();
-      else if (e.code === 'KeyM') sound.muted = !sound.muted;
+	  window.addEventListener('keydown', e => {
+	    keys[e.code] = true;
+	    if (gameState === 'playing') {
+	      if (isActionCode(e.code, 'target') || e.code === 'Tab') { e.preventDefault(); cycleTarget(); }
+	      else if (isActionCode(e.code, 'missile')) { e.preventDefault(); if (player && player.alive) player.launchMissile(); }
+	      else if (isActionCode(e.code, 'missileKind')) { if (player && player.alive) player.switchMissileKind(); }
+	      else if (isActionCode(e.code, 'radar')) { toggleRadarMode(); }
+	      else if (isActionCode(e.code, 'lock')) { triggerHardLock(); }
+	      else if (isActionCode(e.code, 'counter')) { if (player && player.alive) player.deployCountermeasures(); }
+	      else if (isActionCode(e.code, 'flaps')) { if (player && player.alive) player.toggleFlaps(); }
+	      else if (isActionCode(e.code, 'brake')) { if (player && player.alive) player.toggleAirBrake(); }
+	      else if (isActionCode(e.code, 'reload') && player && player.alive) player.startReload();
+	      else if (isActionCode(e.code, 'mute')) sound.muted = !sound.muted;
     }
   });
-  window.addEventListener('keyup', e => {
-    keys[e.code] = false;
-    if (e.code === 'KeyU') missileCamCancel = false;
-    if (e.code === 'KeyJ') ejectHoldTime = 0;
-  });
+	  window.addEventListener('keyup', e => {
+	    keys[e.code] = false;
+	    if (isActionCode(e.code, 'missileCam')) missileCamCancel = false;
+	    if (isActionCode(e.code, 'eject')) ejectHoldTime = 0;
+	  });
+	  const mobileAction = action => {
+	    if (!player || !player.alive || gameState !== 'playing') return;
+	    if (action === 'fire') mouseLeft = true;
+	    else if (action === 'missile') player.launchMissile();
+	    else if (action === 'target') cycleTarget();
+	    else if (action === 'counter') player.deployCountermeasures();
+	    else if (action === 'flaps') player.toggleFlaps();
+	    else if (action === 'brake') player.toggleAirBrake();
+	  };
+	  document.querySelectorAll('[data-mobile-action]').forEach(btn => {
+	    const action = btn.dataset.mobileAction;
+	    btn.addEventListener('pointerdown', e => { e.preventDefault(); mobileAction(action); });
+	    btn.addEventListener('pointerup', e => { e.preventDefault(); if (action === 'fire') mouseLeft = false; });
+	    btn.addEventListener('pointercancel', () => { if (action === 'fire') mouseLeft = false; });
+	  });
+	  const stick = document.getElementById('virtualStick'), knob = document.getElementById('virtualStickKnob');
+	  let stickPointer = null;
+	  const moveStick = e => {
+	    if (stickPointer !== e.pointerId) return;
+	    const r = stick.getBoundingClientRect(), dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+	    const len = Math.min(r.width * .42, Math.hypot(dx, dy)), a = Math.atan2(dy, dx), x = Math.cos(a) * len, y = Math.sin(a) * len;
+	    knob.style.transform = `translate(${x}px,${y}px)`;
+	    if (gameState === 'playing') { aimDir.applyAxisAngle(new THREE.Vector3(0,1,0), -x * 0.0009); aimDir.applyAxisAngle(new THREE.Vector3(1,0,0), y * 0.0007); aimDir.normalize(); }
+	  };
+	  stick.addEventListener('pointerdown', e => { stickPointer = e.pointerId; stick.setPointerCapture(e.pointerId); moveStick(e); });
+	  stick.addEventListener('pointermove', moveStick);
+	  const resetStick = () => { stickPointer = null; knob.style.transform = ''; };
+	  stick.addEventListener('pointerup', resetStick); stick.addEventListener('pointercancel', resetStick);
 
   let lastTime = performance.now();
   function animate(now) {
@@ -3728,7 +3818,7 @@
 
       // Jボタン 3秒長押しで脱出処理
       if (gameState === 'playing' && player && player.alive && !player.ejected) {
-        if (keys['KeyJ']) {
+	        if (actionDown('eject')) {
           ejectHoldTime += dt;
           if (ejectHoldTime >= 3.0) {
             ejectHoldTime = 0;
@@ -3767,3 +3857,34 @@
 </script>
 </body>
 </html>
+.editPanel { margin: 8px 0 10px; padding: 9px 11px; border: 1px solid rgba(255,209,102,.35); border-radius: 8px; background: rgba(255,209,102,.06); }
+.editPanelTitle { color: #ffd166; font-weight: 800; font-size: 12px; margin-bottom: 7px; }
+.editGrid { display: grid; grid-template-columns: repeat(6, minmax(110px, 1fr)); gap: 7px; }
+.editField { display: flex; flex-direction: column; gap: 3px; color: #9ab3cc; font-size: 10.5px; }
+.editField select { width: 100%; background: #132234; color: #eaf2f8; border: 1px solid rgba(100,175,255,.45); border-radius: 4px; padding: 5px; }
+.keybindPanel { margin-top: 8px; padding-top: 7px; border-top: 1px solid rgba(255,255,255,.1); }
+.keybindGrid { display: grid; grid-template-columns: repeat(4, minmax(120px, 1fr)); gap: 5px 8px; }
+.keybindRow { display: flex; justify-content: space-between; align-items: center; gap: 5px; color: #c7d9ea; font-size: 10.5px; }
+.keybindRow input { width: 82px; background: #0d1825; color: #ffd166; border: 1px solid #41617d; border-radius: 4px; padding: 4px; text-align: center; }
+#mobileControls { display: none; position: fixed; inset: 0; z-index: 25; pointer-events: none; }
+#virtualStick { position: absolute; left: 18px; bottom: 24px; width: 132px; height: 132px; border: 2px solid rgba(255,255,255,.35); border-radius: 50%; background: rgba(8,20,32,.35); pointer-events: auto; touch-action: none; }
+#virtualStickKnob { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px; border-radius: 50%; background: rgba(77,184,255,.55); border: 1px solid #9bdcff; }
+.mobileActions { position: absolute; right: 16px; bottom: 20px; display: grid; grid-template-columns: repeat(3, 58px); gap: 7px; pointer-events: auto; }
+.mobileActions button { height: 48px; border: 1px solid rgba(255,255,255,.35); border-radius: 12px; color: #fff; background: rgba(8,20,32,.68); font-weight: 800; touch-action: none; }
+.mobileActions button:active { background: rgba(77,184,255,.8); }
+@media (max-width: 700px) {
+  #mobileControls { display: block; }
+  #telemetry { left: 7px; top: 58px; min-width: 155px; padding: 6px 8px; font-size: 9px; }
+  #radarBox { left: 7px; top: 205px; transform: scale(.72); transform-origin: top left; }
+  #rwrWrap { left: auto; right: 7px; top: 205px; transform: scale(.68); transform-origin: top right; }
+  #minimapWrap { right: 7px; top: 7px; transform: scale(.62); transform-origin: top right; }
+  #playerStatus { left: 7px; bottom: 7px; min-width: 180px; padding: 7px 9px; font-size: 10px; }
+  #controlsHelp { display: none; }
+  #topBar { top: 4px; gap: 5px; padding: 4px 7px; font-size: 9px; }
+  .ticketBarWrap { width: 48px; height: 6px; }
+  .editGrid, .keybindGrid { grid-template-columns: repeat(2, minmax(120px, 1fr)); }
+  .menuCard { width: 98vw; max-height: 98vh; padding: 10px; }
+  .gameTitle { font-size: 16px; }
+  .subTitle { font-size: 10px; }
+  .treeWrapper { min-width: 1100px; }
+}
