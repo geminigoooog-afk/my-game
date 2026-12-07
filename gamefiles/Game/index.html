@@ -465,6 +465,9 @@
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="js/model-loader.js"></script>
 <script src="js/collision-system.js"></script>
+<script src="js/loadout.js"></script>
+<script src="js/map-loader.js"></script>
+<script src="js/hangar.js"></script>
 <script>
 (() => {
   if (typeof THREE === 'undefined') {
@@ -739,13 +742,16 @@
   }
 
   function getEffectiveConfig(plane) {
-    const irSpec = plane.irDefault || (plane.irMod && hasMod(plane.id, 'ir') ? plane.irMod : null);
-    const radarMslSpec = plane.radarMslDefault || (plane.radarMslMod && hasMod(plane.id, 'radarMsl') ? plane.radarMslMod : null);
+    let irSpec = plane.irDefault || (plane.irMod && hasMod(plane.id, 'ir') ? plane.irMod : null);
+    let radarMslSpec = plane.radarMslDefault || (plane.radarMslMod && hasMod(plane.id, 'radarMsl') ? plane.radarMslMod : null);
+    // 搭載上限(ペイロード)が1以上のスロットは、RP改修を待たず世代に合うミサイルから自由に選べる(js/loadout.js)
+    const freeSel = (EXT && EXT.loadout && EXT.loadout.ready()) ? EXT.loadout.resolveSpecs(plane, saveState.loadouts[plane.id]) : null;
+    if (freeSel) { irSpec = freeSel.irSpec; radarMslSpec = freeSel.radarMslSpec; }
     const cmCount = plane.cmDefault ? plane.cmDefault : (plane.cmMod && hasMod(plane.id, 'cm') ? plane.cmMod.count : 0);
 
     let radarKind = null;
     if (radarMslSpec) {
-      radarKind = plane.radarKind || 'SRC';
+      radarKind = plane.radarKind || (freeSel && freeSel.radarKind) || 'SRC';
     }
 
     const defTotal = RANK_DEFAULT_MSL[plane.rank] || 0;
@@ -913,7 +919,9 @@
   sunMesh.position.copy(sunLight.position).multiplyScalar(2.6);
   scene.add(sunMesh);
 
-  function getTerrainHeight(x, z) {
+  let activeMap = null;   // 外部GLBマップ(js/map-loader.js)。null のときは従来の手続き生成地形
+  function getTerrainHeight(x, z) { return activeMap ? activeMap.height(x, z) : getProceduralTerrainHeight(x, z); }
+  function getProceduralTerrainHeight(x, z) {
     const r = Math.hypot(x, z);
     const w1 = Math.sin(x * 0.00024) * Math.cos(z * 0.00024);
     const w2 = Math.sin(x * 0.00062 + 1.1) * Math.sin(z * 0.00055 - 0.6) * 0.5;
@@ -982,7 +990,8 @@
   }
   terrainGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   terrainGeo.computeVertexNormals();
-  scene.add(new THREE.Mesh(terrainGeo, new THREE.MeshLambertMaterial({ vertexColors: true })));
+  const proceduralTerrainMesh = new THREE.Mesh(terrainGeo, new THREE.MeshLambertMaterial({ vertexColors: true }));
+  scene.add(proceduralTerrainMesh);
 
   const cloudGroup = new THREE.Group();
   const cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.72 });
@@ -1248,9 +1257,29 @@
     try { EXT.models.prefetch(saveState.deck.filter(Boolean)); } catch (e) {}   // 配備機体を先読み
   }
   if (EXT && EXT.collision && /[?&]colDebug=1/.test(location.search)) EXT.collision.enableDebug(scene);  // 判定の可視化(URLパラメータのみ)
+  if (EXT && EXT.loadout) EXT.loadout.configure({ MSL_LIB, mkMsl, planes: TECH_TREE });   // 機体ごとの自由な武装選択(js/loadout.js)
+  if (EXT && EXT.maps) EXT.maps.init();                                                      // maps/maps.json の読み込み開始
+
+  // 外部マップの適用/解除。inst=null で既存の汎用マップへ戻す
+  const OCEAN_DEFAULT_COLOR = oceanMesh.material.color.clone(), SKY_DEFAULT = baseSkyColor.clone();
+  function applyMap(inst) {
+    if (activeMap && activeMap.group.parent) scene.remove(activeMap.group);
+    if (activeMap && activeMap !== inst) { try { activeMap.dispose(); } catch (e) {} }
+    activeMap = inst || null;
+    proceduralTerrainMesh.visible = !activeMap;
+    oceanMesh.visible = !(activeMap && activeMap.useMapWater);
+    oceanMesh.material.color.copy(OCEAN_DEFAULT_COLOR); baseSkyColor.copy(SKY_DEFAULT); ARENA_RADIUS = 32000;
+    if (activeMap) {
+      scene.add(activeMap.group); ARENA_RADIUS = activeMap.arenaRadius;
+      const env = activeMap.entry.environment;
+      if (env && env.sky) { try { baseSkyColor.set(env.sky); } catch (e) {} }
+      if (activeMap.entry.oceanTint) { try { oceanMesh.material.color.set(activeMap.entry.oceanTint); } catch (e) {} }
+      activeMap.update(camera.position, true);
+    }
+  }
 
   const MAX_RESPAWNS = 3;
-  const ARENA_RADIUS = 32000;
+  let ARENA_RADIUS = 32000;   // 外部マップ使用時は maps.json の arenaRadius に切り替わる
   const AI_PERSONALITIES = ['bvr_high', 'standoff', 'interceptor', 'dogfighter', 'energy'];
 
   let currentSpawnHalfDist = 4000;
@@ -1270,7 +1299,7 @@
   let ejectHoldTime = 0;
 
   let matchTimeLeft = 900;
-  let playerStats = { kills: 0, deaths: 0, hits: 0, score: 0, rpEarned: 0, respawnsLeft: MAX_RESPAWNS };
+  let playerStats = { kills: 0, deaths: 0, hits: 0, score: 0, rpEarned: 0, respawnsLeft: MAX_RESPAWNS, shots: 0, gunHits: 0, mslFired: 0, mslHits: 0, damage: 0 };
 
   const keys = {};
   let mouseLeft = false, mouseRight = false;
@@ -1743,6 +1772,8 @@
         flashDamageVignette();
       } else if (attacker && attacker.isPlayer) {
         playerStats.hits++; playerStats.score += 15; playerStats.rpEarned += 10;
+        if (sourceType === 'missile') playerStats.mslHits++; else if (sourceType === 'bullet') playerStats.gunHits++;
+        playerStats.damage += dmg;
         const crit = dmg >= 28 || (this.broken.wingL || this.broken.wingR) || Math.random() < 0.22;
         showHitFeedback(crit ? 'CRITICAL HIT +25RP' : 'HIT +10RP', crit ? '#ff9f43' : '#ffeaa7');
         if (crit) { this.hp -= 10; this.modules.fuselage -= 10; playerStats.score += 25; playerStats.rpEarned += 15; }
@@ -2155,6 +2186,7 @@
   const bulletMatRed = new THREE.MeshBasicMaterial({ color: 0xff5252 });
 
   function spawnBullet(pos, vel, owner) {
+    if (owner.isPlayer) playerStats.shots++;
     const mesh = new THREE.Mesh(bulletGeo, owner.team === 'blue' ? bulletMatBlue : bulletMatRed);
     mesh.scale.setScalar(THREE.MathUtils.clamp(0.6 + (owner.spec.gunMm || 12) / 28, 0.8, 1.9));
     mesh.position.copy(pos); mesh.lookAt(pos.clone().add(vel)); scene.add(mesh);
@@ -2209,6 +2241,7 @@
   }
 
   function spawnMissile(pos, initVel, dir, owner, target, maxG = 30, mslType = 'IR', irccm = 0, launchMode = 'STT') {
+    if (owner.isPlayer) playerStats.mslFired++;
     const mesh = createMissileMesh(mslType);
     mesh.position.copy(pos); mesh.lookAt(pos.clone().add(dir)); scene.add(mesh);
     const maxSpeed = mslType === 'ARH' ? 1450 : (mslType === 'SARH' ? 1050 : 760);
@@ -3330,7 +3363,7 @@
       const updateCount = (field, delta) => {
         const cur = getEffectiveConfig(insp);
         const cl = clampLoadout(insp, cur.irCount + (field === 'ir' ? delta : 0), cur.radarCount + (field === 'radar' ? delta : 0), !!cur.irSpec, !!cur.radarMslSpec, field === 'ir' ? 'ir' : 'rad');
-        saveState.loadouts[insp.id] = { ir: cl.ir, radar: cl.rad };
+        saveState.loadouts[insp.id] = Object.assign({}, saveState.loadouts[insp.id], { ir: cl.ir, radar: cl.rad });
         saveProgress(); renderHangar();
       };
 
@@ -3472,11 +3505,11 @@
   function startNewMatch() {
     clearMatchEntities();
     matchTimeLeft = 900;
-    playerStats = { kills: 0, deaths: 0, hits: 0, score: 0, rpEarned: 0, respawnsLeft: MAX_RESPAWNS };
+    playerStats = { kills: 0, deaths: 0, hits: 0, score: 0, rpEarned: 0, respawnsLeft: MAX_RESPAWNS, shots: 0, gunHits: 0, mslFired: 0, mslHits: 0, damage: 0 };
 
     const activeSpec = getPlaneById(saveState.deck[saveState.activeSlot]);
     const matchRank = activeSpec.rank, matchGen = activeSpec.gen;
-    currentSpawnHalfDist = (getSpawnSeparationKm(matchRank) * 1000) / 2;
+    currentSpawnHalfDist = Math.min((getSpawnSeparationKm(matchRank) * 1000) / 2, ARENA_RADIUS * 0.8);
 
     player = new Aircraft({
       id: 'P1', callsign: 'YOU [P1]', team: 'blue', isPlayer: true,
@@ -3508,6 +3541,7 @@
 
   function beginSortie() {
     menuOverlay.style.display = 'none';
+    if (EXT && EXT.hangar) EXT.hangar.hide();
     document.getElementById('hud').style.display = 'block';
     gameState = 'playing'; sound.init();
     try { canvas.requestPointerLock(); } catch (e) {}
@@ -3531,6 +3565,17 @@
     const bonusRp = victory ? 260 : 100;
     playerStats.rpEarned += bonusRp; saveState.rp += playerStats.rpEarned; saveProgress();
 
+    if (EXT && EXT.hangar && EXT.hangar.available) {       // 格納庫版リザルト → 「格納庫へ戻る」でロビーへ
+      document.getElementById('hud').style.display = 'none'; menuOverlay.style.display = 'none';
+      EXT.hangar.showResults({
+        victory, mapName: activeMap ? activeMap.entry.name : '標準マップ', durationSec: 900 - matchTimeLeft,
+        planeName: player && player.spec ? player.spec.name : '', kills: playerStats.kills, deaths: playerStats.deaths, score: playerStats.score,
+        damage: playerStats.damage, shots: playerStats.shots, hits: playerStats.gunHits, mslFired: playerStats.mslFired, mslHits: playerStats.mslHits,
+        rpEarned: playerStats.rpEarned, bonusRp, totalRp: saveState.rp
+      }, leaveToLobby);
+      return;
+    }
+
     document.getElementById('hud').style.display = 'none';
     document.getElementById('hangarSection').style.display = 'block';
     document.getElementById('resultStats').style.display = 'grid';
@@ -3548,26 +3593,53 @@
   }
 
   let sortiePending = false;
-  document.getElementById('startBtn').addEventListener('click', () => {
+  // 出撃: 外部モデルとマップの読み込みを待ってから開始する。失敗/タイムアウトしても従来のモデル・汎用マップで必ず出撃する
+  function requestSortie() {
     if (sortiePending) return;
+    const respawn = (gameState === 'dead_wait');
     const launch = () => {
-      sortiePending = false;
+      sortiePending = false; if (EXT && EXT.hangar) EXT.hangar.setBusy(null);
       if (gameState === 'dead_wait') {
         playerStats.respawnsLeft--;
         player.applySpec(getPlaneById(saveState.deck[saveState.activeSlot]));
         player.spawn(); updateTeamTickets(); beginSortie();
       } else startNewMatch();
     };
-    // 外部モデルの読み込み完了を待ってから出撃（失敗/タイムアウトしても従来モデルで必ず出撃する）
-    if (!(EXT && EXT.models)) { launch(); return; }
+    const prepareMap = (EXT && EXT.maps && !respawn)
+      ? () => EXT.maps.prepare().then((inst) => applyMap(inst), () => applyMap(null))    // 使えるマップが無ければ inst=null → 汎用マップ
+      : () => Promise.resolve();
     let ids = [];
     try {
       const sp = getPlaneById(saveState.deck[saveState.activeSlot]);
       ids = [sp.id].concat(TECH_TREE.filter(p => p.gen === sp.gen).map(p => p.id));   // 自機 + 同世代のAI候補
     } catch (e) {}
     sortiePending = true;
-    EXT.models.whenReady(ids).then(launch, launch);
-  });
+    if (EXT && EXT.hangar) EXT.hangar.setBusy('読み込み中…');
+    const modelsReady = (EXT && EXT.models) ? EXT.models.whenReady(ids) : Promise.resolve();
+    modelsReady.then(prepareMap).then(launch, launch);
+  }
+  document.getElementById('startBtn').addEventListener('click', requestSortie);
+
+  // 試合後 → 格納庫(ロビー)へ。マップは汎用マップに戻す
+  function leaveToLobby() {
+    clearMatchEntities(); applyMap(null); gameState = 'menu';
+    document.getElementById('hud').style.display = 'none';
+    if (EXT && EXT.hangar && EXT.hangar.show()) { menuOverlay.style.display = 'none'; }
+    else { renderHangar(); menuOverlay.style.display = 'flex'; }
+  }
+  // 格納庫(js/hangar.js)へ渡す機能。初期化に失敗した場合は従来のメニューのまま動作する
+  if (EXT) {
+    EXT.host = {
+      getSave: () => saveState, save: saveProgress, planes: () => TECH_TREE, getPlane: getPlaneById, nations: NATIONS, mkMsl, MSL_LIB,
+      clampLoadout, getEffectiveConfig, createPlaneMesh, requestSortie,
+      applyMap, getTerrainHeight, getArenaRadius: () => ARENA_RADIUS, getActiveMap: () => activeMap,      // 診断・テスト用
+      openTree: () => { renderHangar(); menuOverlay.style.display = 'flex'; if (EXT.hangar) EXT.hangar.openTreeReturn(true); },
+      closeTree: () => { menuOverlay.style.display = 'none'; if (EXT.hangar) { EXT.hangar.openTreeReturn(false); EXT.hangar.show(); } }
+    };
+    if (EXT.hangar) EXT.hangar.init(EXT.host, renderer).then((ok) => {
+      if (ok && gameState === 'menu') { menuOverlay.style.display = 'none'; EXT.hangar.show(); }
+    });
+  }
 
   // ==========================================
   // 13. INPUT LISTENERS & MAIN LOOP
@@ -3636,6 +3708,7 @@
     lastTime = now;
 
     if (gameState === 'menu') {
+      if (EXT && EXT.hangar && EXT.hangar.active && EXT.hangar.render(dt)) return;     // 格納庫ビュー
       const t = now * 0.00012;
       scene.background.copy(baseSkyColor);
       scene.fog.density = 0.000018;
@@ -3686,6 +3759,7 @@
       updateParticles(dt); updateDebrisAndWrecks(dt); sound.updateEngine(0, false);
     }
 
+    if (activeMap) activeMap.update(camera.position);      // 外部マップのLOD・遠方オブジェクトの表示切替
     renderer.render(scene, camera);
   }
   requestAnimationFrame(animate);

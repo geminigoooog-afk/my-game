@@ -1,0 +1,136 @@
+{
+ "version": 1,
+ "_comment": "マップ一覧。battle のうち「このメタデータにあり、GLBも存在する」ものから出撃ごとにランダム選択。1つも無ければ既存の汎用(手続き生成)マップ。rotationY は度。チームAの滑走路側が+Z(青軍)に来るよう自動算出済み。",
+ "dir": "maps/",
+ "maps": [
+  {
+   "id": "pacific",
+   "name": "太平洋 (Pacific)",
+   "file": "map_pacific_v1.glb",
+   "role": "battle",
+   "enabled": true,
+   "weight": 1,
+   "rotationY": 90,
+   "arenaRadius": 31500,
+   "seaLevel": 0,
+   "environment": {
+    "sky": "#7cb9e8"
+   },
+   "lod": {
+    "near": 6000,
+    "mid": 16000
+   },
+   "objectRange": 14000,
+   "useMapWater": false
+  },
+  {
+   "id": "arctic",
+   "name": "北極圏 (Arctic)",
+   "file": "map_arctic_v1.glb",
+   "role": "battle",
+   "enabled": true,
+   "weight": 1,
+   "rotationY": 180,
+   "arenaRadius": 23500,
+   "seaLevel": 0,
+   "environment": {
+    "sky": "#bcd6e8"
+   },
+   "lod": {
+    "near": 6000,
+    "mid": 16000
+   },
+   "objectRange": 14000,
+   "useMapWater": false,
+   "oceanTint": "#a9cbe0"
+  },
+  {
+   "id": "jungle",
+   "name": "ジャングル 1960",
+   "file": "map_jungle1960_v1.glb",
+   "role": "battle",
+   "enabled": true,
+   "weight": 1,
+   "rotationY": 90,
+   "arenaRadius": 31500,
+   "seaLevel": 0,
+   "environment": {
+    "sky": "#7fb7c9"
+   },
+   "lod": {
+    "near": 6000,
+    "mid": 16000
+   },
+   "objectRange": 14000,
+   "useMapWater": false,
+   "oceanTint": "#3d8c8c"
+  },
+  {
+   "id": "central_asia",
+   "name": "中央アジア 1950 (山岳)",
+   "file": "map_central_asia_1950_v1.glb",
+   "role": "battle",
+   "enabled": true,
+   "weight": 1,
+   "rotationY": 90,
+   "arenaRadius": 31500,
+   "seaLevel": 0,
+   "environment": {
+    "sky": "#9fbfd8"
+   },
+   "lod": {
+    "near": 16000.0,
+    "mid": 40000.0
+   },
+   "objectRange": 14000,
+   "useMapWater": false
+  },
+  {
+   "id": "aurelia",
+   "name": "アウレリア海岸 (都市)",
+   "file": "map_AureliaCoast_v1.glb",
+   "role": "battle",
+   "enabled": true,
+   "weight": 1,
+   "rotationY": 90,
+   "arenaRadius": 31500,
+   "seaLevel": 0,
+   "environment": {
+    "sky": "#7cb9e8"
+   },
+   "lod": {
+    "near": 16000.0,
+    "mid": 40000.0
+   },
+   "objectRange": 14000,
+   "useMapWater": false
+  },
+  {
+   "id": "desert",
+   "name": "砂漠 1990",
+   "file": "map_sky_thunder_desert_1990_v1.glb",
+   "role": "battle",
+   "enabled": true,
+   "weight": 1,
+   "rotationY": 90,
+   "arenaRadius": 31500,
+   "seaLevel": 0,
+   "environment": {
+    "sky": "#d5c59a"
+   },
+   "lod": {
+    "near": 32000.0,
+    "mid": 80000.0
+   },
+   "objectRange": 14000,
+   "useMapWater": false
+  },
+  {
+   "id": "hangar",
+   "name": "格納庫",
+   "file": "hangar.glb",
+   "role": "hangar",
+   "enabled": true
+  }
+ ]
+}
