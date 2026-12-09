@@ -296,11 +296,25 @@
   .btnPrimary { width: 100%; padding: 11px; margin-top: 10px; font-size: 15px; font-weight: 800; letter-spacing: 1px; color: #0a121a; background: linear-gradient(90deg, #ffbe3d, #ffd97d); border: none; border-radius: 8px; cursor: pointer; }
   .btnPrimary:hover { filter: brightness(1.08); }
 
-  #resultStats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin: 8px 0 10px; text-align: center; }
+  #resultStats { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin: 8px 0 10px; text-align: center; }
   .statBox { background: rgba(255,255,255,0.05); padding: 8px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.1); }
   .statBox .num { font-size: 20px; font-weight: 800; color: #ffd166; }
   .statBox .lbl { font-size: 11px; color: #9eb4ca; margin-top: 2px; }
   @keyframes fadeIn { from { opacity: 0; transform: translateX(10px); } to { opacity: 1; transform: none; } }
+</style>
+<style>
+/* ===== update: 高度計 / 被弾モジュール図 / SL・戦績バッジ ===== */
+.hpBarWrap { display: none !important; }
+#altWrap { position: absolute; right: 20px; bottom: 20px; width: 156px; padding: 6px 8px 6px; text-align: center;
+  background: rgba(8, 15, 24, 0.78); border: 1px solid rgba(255,255,255,0.15); border-radius: 8px; }
+#altCanvas { width: 138px; height: 138px; display: block; margin: 0 auto; }
+#altReadout { font: 700 13px monospace; color: #ffd166; margin-top: 2px; }
+#altSub { font: 10.5px monospace; color: #9eb4ca; margin-top: 1px; }
+#altWrap.warn { border-color: #ff5252; }
+#altWrap.warn #altReadout { color: #ff5252; }
+#dmgCanvas { width: 250px; height: 130px; display: block; margin: 2px 0 4px; }
+.slBadge { background: rgba(200,208,220,0.14) !important; border-color: #c4ccd8 !important; color: #e4e9f0 !important; }
+.statsBadge { background: rgba(255,209,102,0.10) !important; border-color: #ffd166 !important; color: #ffd166 !important; font-size: 12px !important; }
 </style>
 </head>
 <body>
@@ -333,14 +347,14 @@
   <div id="telemetry">
     <div class="teleRow"><span class="teleLabel">SPD</span><span class="teleVal" id="hudSpd">450 km/h</span></div>
     <div class="teleRow"><span class="teleLabel">ALT</span><span class="teleVal" id="hudAlt">900 m</span></div>
-    <div class="teleRow"><span class="teleLabel">TURN [G:フラップ]</span><span class="teleVal" id="hudTrn">—</span></div>
+    <div class="teleRow"><span class="teleLabel" id="lblTrn">TURN [G:フラップ]</span><span class="teleVal" id="hudTrn">—</span></div>
     <div class="teleRow"><span class="teleLabel">THR / ENGINE</span><span class="teleVal" id="hudThr">100%</span></div>
     <div class="teleRow"><span class="teleLabel">G / LIMIT</span><span class="teleVal" id="hudG">1.0 / 8.0G</span></div>
     <div class="teleRow"><span class="teleLabel">燃料 / MASS</span><span class="teleVal" id="hudFuel">100% / 5,000kg</span></div>
     <div class="teleRow"><span class="teleLabel">FLAP / BRAKE</span><span class="teleVal" id="hudConfig">格納 / 格納</span></div>
     <div class="teleRow"><span class="teleLabel">GUN</span><span class="teleVal" id="hudAmmo">260 / 260</span></div>
-    <div class="teleRow" id="mslRow" style="display:none;"><span class="teleLabel">MSL [C切替]</span><span class="teleVal" id="hudMsl">IR 2/2</span></div>
-    <div class="teleRow" id="cmRow" style="display:none;"><span class="teleLabel">CM [H散布]</span><span class="teleVal" id="hudCm">40</span></div>
+    <div class="teleRow" id="mslRow" style="display:none;"><span class="teleLabel" id="lblMsl">MSL [V切替]</span><span class="teleVal" id="hudMsl">IR 2/2</span></div>
+    <div class="teleRow" id="cmRow" style="display:none;"><span class="teleLabel" id="lblCm">CM [H散布]</span><span class="teleVal" id="hudCm">40</span></div>
     <div class="teleRow"><span class="teleLabel">TARGET</span><span class="teleVal" id="hudTarget">NONE</span></div>
   </div>
 
@@ -352,11 +366,13 @@
     <canvas id="radarCanvas" width="168" height="160"></canvas>
   </div>
 
+  <div id="altWrap"><canvas id="altCanvas" width="276" height="276"></canvas><div id="altReadout">ALT 0 m</div><div id="altSub">AGL 0 m | VS +0 m/s</div></div>
   <div id="playerStatus">
     <div id="planeNameHud">Ki-10-II</div>
+    <canvas id="dmgCanvas" width="500" height="260"></canvas>
     <div class="hpBarWrap"><div id="hpBar"></div></div>
     <div class="statusRow">
-      <span>機体耐久: <b id="hpText">100%</b></span>
+      <span id="hpLabelWrap" style="display:none">機体耐久: <b id="hpText">100%</b></span>
       <span>撃墜数: <b id="killsText">0</b></span>
     </div>
     <div id="moduleHud"></div>
@@ -385,14 +401,7 @@
   <div id="gazeIndicator">注視モード中 (TARGET GAZE)</div>
   <div id="centerMsg"><div id="hitPopup">HIT +15</div></div>
 
-  <div id="controlsHelp">
-    <b>マウス</b>: 誘導 / <b>左</b>: 砲撃 / <b>右(長押)</b>: 注視<br>
-    <b>Space / E</b>: ミサイル発射　<b>C</b>: IR/SARH/ARH切替<br>
-    <b>Z</b>: レーダーモード(SRC/TWS/ACM)　<b>B</b>: ハードロック<br>
-    <b>H</b>: 対抗手段　<b>U(長押)</b>: ミサイル視点　<b>J(3秒)</b>: 脱出<br>
-    <b>F</b>: カーソル最近敵をロック　<b>W/S</b>: スロットル　<b>A/D</b>: ロール　<b>G</b>: フラップ段階　<b>X</b>: エアブレーキ　<b>R</b>: リロード
   </div>
-</div>
 
 <div id="mobileControls" aria-label="スマホ操作">
   <div id="virtualStick"><div id="virtualStickKnob"></div></div>
@@ -408,15 +417,17 @@
     <div class="headerBar">
       <div>
         <div class="gameTitle" id="menuTitle">SKY THUNDER — 開発ツリー &amp; 現代空戦AB</div>
-        <div class="subTitle" id="menuSub">1930年代の複葉機〜現代F-15EX/Su-35S/F-22A (6陣営62機 / RP改修 / レーダー &amp; 対抗手段)</div>
+        <div class="subTitle" id="menuSub">1930年代の複葉機〜現代F-15EX/Su-35S/F-22A (6陣営62機 / 研究=RP・改修=SL / レーダー &amp; 対抗手段)</div>
       </div>
       <div class="rpWallet">
         <select id="distModeSelect" class="modeSelect" title="開始距離モード">
           <option value="rank">開始距離: ランク連動 (8km〜50km)</option>
           <option value="fixed10">開始距離: 固定10km (高速戦)</option>
         </select>
-        <div class="rpBadge">開発ポイント: <span id="rpDisplay">0</span> RP</div>
-        <button class="btnSmall" id="bonusRpBtn">+1500 RP (テスト支給)</button>
+        <div class="rpBadge">リサーチポイント: <span id="rpDisplay">0</span> RP</div>
+        <div class="rpBadge slBadge">シルバーライオン: <span id="slDisplay">0</span> SL</div>
+        <div class="rpBadge statsBadge" id="statsBadge">戦績 —</div>
+        <button class="btnSmall" id="bonusRpBtn">+1500 RP / +1500 SL (テスト支給)</button>
         <button class="btnSmall" id="resetSaveBtn">初期化</button>
       </div>
     </div>
@@ -430,7 +441,7 @@
 	        <label class="editField">敵開始位置<select id="enemyStartSelect"></select></label>
 	        <label class="editField">味方開始位置<select id="allyStartSelect"></select></label>
 	      </div>
-	      <div class="keybindPanel"><div class="editPanelTitle">キーバインド（入力欄を選択してキーを押す）</div><div id="keybindGrid" class="keybindGrid"></div></div>
+	      <div class="keybindPanel"><div class="editPanelTitle">キーバインド（入力欄を選択してキーを押す / 重複キーは自動で入れ替え / Escでキャンセル） <button id="keybindResetBtn" class="btnSmall" style="margin-left:8px">初期設定に戻す</button></div><div id="keybindGrid" class="keybindGrid"></div></div>
 	    </div>
 
     <div id="resultStats" style="display:none;">
@@ -439,6 +450,7 @@
       <div class="statBox"><div class="num" id="resHits">0</div><div class="lbl">命中数</div></div>
       <div class="statBox"><div class="num" id="resScore">0</div><div class="lbl">スコア</div></div>
       <div class="statBox"><div class="num" id="resRpEarned" style="color:#7cd4ff;">+0</div><div class="lbl">獲得RP</div></div>
+      <div class="statBox"><div class="num" id="resSlEarned" style="color:#d5dbe3;">+0</div><div class="lbl">獲得SL</div></div>
     </div>
 
     <div id="hangarSection">
@@ -698,11 +710,11 @@
   // 2. SAVE STATE (Mods, Custom Missile Qty, Deck, Distance Mode)
   // ==========================================
 	  const SAVE_KEY = 'sky_thunder_tree_save_v4';
-	  const DEFAULT_KEYBINDS = { throttleUp:'KeyW', throttleDown:'KeyS', rollLeft:'KeyA', rollRight:'KeyD', missile:'Space', target:'KeyF', radar:'KeyZ', lock:'KeyB', counter:'KeyH', flaps:'KeyG', brake:'KeyX', reload:'KeyR', missileKind:'KeyC', mute:'KeyM', missileCam:'KeyU', eject:'KeyJ' };
-	  const ACTION_LABELS = { throttleUp:'加速', throttleDown:'減速', rollLeft:'ロール左', rollRight:'ロール右', missile:'ミサイル', target:'目標切替', radar:'レーダー', lock:'ハードロック', counter:'対抗手段', flaps:'フラップ', brake:'エアブレーキ', reload:'リロード', missileKind:'ミサイル切替', mute:'ミュート', missileCam:'ミサイル視点', eject:'脱出' };
+	  const DEFAULT_KEYBINDS = { throttleUp:'KeyW', throttleDown:'KeyS', rollLeft:'KeyA', rollRight:'KeyD', missile:'Space', target:'KeyF', radar:'KeyZ', lock:'KeyB', counter:'KeyH', flaps:'KeyG', brake:'KeyX', reload:'KeyR', missileKind:'KeyV', mute:'KeyM', missileCam:'KeyU', eject:'KeyJ', freeLook:'KeyC', pitchUp:'ArrowUp', pitchDown:'ArrowDown' };
+	  const ACTION_LABELS = { throttleUp:'加速', throttleDown:'減速', rollLeft:'ロール左', rollRight:'ロール右', missile:'ミサイル', target:'目標切替', radar:'レーダー', lock:'ハードロック', counter:'対抗手段', flaps:'フラップ', brake:'エアブレーキ', reload:'リロード', missileKind:'ミサイル切替', mute:'ミュート', missileCam:'ミサイル視点', eject:'脱出', freeLook:'フリールック(視点のみ)', pitchUp:'ピッチアップ', pitchDown:'ピッチダウン' };
 	  const DEFAULT_MATCH_SETTINGS = { mode:'normal', enemyCount:10, allyCount:9, enemyType:'bot', enemyStartKm:10, allyStartKm:10 };
 	  let saveState = {
-    rp: 0,
+    rp: 0, sl: 0, stats: newStats(),
     unlocked: G1_IDS.slice(),
     mods: {},
     loadouts: {},
@@ -723,6 +735,8 @@
         if (Array.isArray(p.unlocked) && p.unlocked.length > 0) {
           saveState = {
             rp: Number(p.rp) || 0,
+            sl: (p.sl === undefined) ? (Number(p.rp) || 0) : (Number(p.sl) || 0),   // 旧データは所持RPと同額のSLを引き継ぐ
+            stats: sanitizeStats(p.stats),
             unlocked: p.unlocked,
             mods: p.mods || {},
             loadouts: p.loadouts || {},
@@ -730,7 +744,7 @@
             activeSlot: Math.min(2, Math.max(0, Number(p.activeSlot) || 0)),
             distMode: p.distMode === 'fixed10' ? 'fixed10' : 'rank',
 	            sensitivity: THREE.MathUtils.clamp(Number(p.sensitivity) || 1, 0.3, 2.2),
-	            keybinds: Object.assign({}, DEFAULT_KEYBINDS, p.keybinds || {}),
+	            keybinds: migrateKeybinds(p.keybinds),
 	            matchSettings: Object.assign({}, DEFAULT_MATCH_SETTINGS, p.matchSettings || {})
           };
         }
@@ -744,6 +758,7 @@
 	  loadProgress();
 	  saveState.deck = saveState.deck.map(id => isFinite(saveState.unlocked.indexOf(id)) && saveState.unlocked.includes(id) ? id : (saveState.unlocked[0] || 'ki10'));
 	  function refreshEditControls() {
+	    applyKeyHints();
 	    const s = saveState.matchSettings;
 	    const fill = (id, max, value, suffix = '', step = 1) => { const el = document.getElementById(id); el.innerHTML = ''; for (let i = 0; i <= max; i += step) { const o = document.createElement('option'); o.value = i; o.textContent = suffix ? `${i}${suffix}` : i; el.appendChild(o); } el.value = String(Math.min(max, Math.max(0, Number(value)))); };
 	    document.getElementById('matchModeSelect').value = s.mode;
@@ -752,13 +767,191 @@
 	    fill('enemyStartSelect', 30, s.enemyStartKm, ' km', 5); fill('allyStartSelect', 30, s.allyStartKm, ' km', 5);
 	    const grid = document.getElementById('keybindGrid'); grid.innerHTML = '';
 	    for (const [action, label] of Object.entries(ACTION_LABELS)) {
-	      const row = document.createElement('label'); row.className = 'keybindRow'; row.innerHTML = `<span>${label}</span><input data-bind-action="${action}" value="${saveState.keybinds[action] || DEFAULT_KEYBINDS[action]}" readonly>`;
-	      const input = row.querySelector('input'); input.onkeydown = e => { e.preventDefault(); saveState.keybinds[action] = e.code; input.value = e.code; saveProgress(); input.blur(); };
+	      const row = document.createElement('label'); row.className = 'keybindRow'; row.innerHTML = `<span>${label}</span><input data-bind-action="${action}" value="${keyLabel(saveState.keybinds[action] || DEFAULT_KEYBINDS[action])}" readonly>`;
+	      const input = row.querySelector('input'); input.onkeydown = e => { e.preventDefault(); if (e.code === 'Escape') { input.blur(); return; } rebindAction(action, e.code); refreshEditControls(); };
 	      grid.appendChild(row);
 	    }
 	  }
 	  function actionDown(action) { return !!keys[saveState.keybinds[action] || DEFAULT_KEYBINDS[action]]; }
 	  function isActionCode(code, action) { return code === (saveState.keybinds[action] || DEFAULT_KEYBINDS[action]); }
+	  // ===== update helpers =====
+	  function bindOf(a) { return saveState.keybinds[a] || DEFAULT_KEYBINDS[a]; }
+	  function keyLabel(c) {
+	    if (!c) return '—';
+	    if (/^Key[A-Z]$/.test(c)) return c.slice(3);
+	    if (/^Digit\d$/.test(c)) return c.slice(5);
+	    if (/^Numpad/.test(c)) return 'Num' + c.slice(6);
+	    const m = { ArrowUp:'↑', ArrowDown:'↓', ArrowLeft:'←', ArrowRight:'→', Space:'Space', ShiftLeft:'LShift', ShiftRight:'RShift', ControlLeft:'LCtrl', ControlRight:'RCtrl', AltLeft:'LAlt', AltRight:'RAlt', Backquote:'`', Minus:'-', Equal:'=', BracketLeft:'[', BracketRight:']', Semicolon:';', Quote:"'", Comma:',', Period:'.', Slash:'/', Backslash:'\\', Tab:'Tab', Enter:'Enter', Backspace:'BS' };
+	    return m[c] || c;
+	  }
+	  function migrateKeybinds(kb) {
+	    const o = Object.assign({}, DEFAULT_KEYBINDS, kb || {});
+	    // 旧バージョン: ミサイル切替がCだった → フリールックに譲ってVへ移行
+	    if (!(kb && kb.freeLook) && o.missileKind === o.freeLook) o.missileKind = DEFAULT_KEYBINDS.missileKind;
+	    return o;
+	  }
+	  function rebindAction(action, code) {
+	    const kb = saveState.keybinds, old = kb[action] || DEFAULT_KEYBINDS[action];
+	    for (const a of Object.keys(DEFAULT_KEYBINDS)) if (a !== action && (kb[a] || DEFAULT_KEYBINDS[a]) === code) kb[a] = old;   // 重複は入れ替え
+	    kb[action] = code; saveProgress(); applyKeyHints();
+	  }
+	  function applyKeyHints() {
+	    const set = (id, t) => { const el = document.getElementById(id); if (el) el.textContent = t; };
+	    set('lblMsl', `MSL [${keyLabel(bindOf('missileKind'))}切替]`);
+	    set('lblTrn', `TURN [${keyLabel(bindOf('flaps'))}:フラップ]`);
+	    set('lblCm', `CM [${keyLabel(bindOf('counter'))}散布]`);
+	  }
+	  { const b = document.getElementById('keybindResetBtn');
+	    if (b) b.addEventListener('click', () => { saveState.keybinds = Object.assign({}, DEFAULT_KEYBINDS); saveProgress(); refreshEditControls(); }); }
+	  let freeLookYaw = 0, freeLookPitch = 0;
+	  let gViewG = 1, gViewStress = 0, gShadeOp = 0;
+	  function playerHasRwr() { return !!(player && player.cfg && player.cfg.radarKind); }   // レーダー搭載機のみRWR装備
+
+	  // ===== 戦績 (ユーザー情報の記憶) / シルバーライオン =====
+	  function newStats() { return { matches: 0, wins: 0, kills: 0, deaths: 0, planes: {} }; }
+	  function sanitizeStats(s) {
+	    const o = newStats(); if (!s || typeof s !== 'object') return o;
+	    for (const k of ['matches', 'wins', 'kills', 'deaths']) o[k] = Math.max(0, Number(s[k]) || 0);
+	    if (s.planes && typeof s.planes === 'object') for (const [id, v] of Object.entries(s.planes)) if (v && typeof v === 'object')
+	      o.planes[id] = { matches: Math.max(0, Number(v.matches) || 0), kills: Math.max(0, Number(v.kills) || 0), deaths: Math.max(0, Number(v.deaths) || 0) };
+	    return o;
+	  }
+	  function kdText(k, d) { return (d > 0 ? k / d : k).toFixed(2); }
+	  function bumpPlaneStat(id, key) {
+	    if (!id) return;
+	    playerStats.byPlane = playerStats.byPlane || {};
+	    const p = playerStats.byPlane[id] || (playerStats.byPlane[id] = { used: 0, kills: 0, deaths: 0 });
+	    p[key] = (p[key] || 0) + 1;
+	  }
+	  let matchStatsRecorded = false, lastSlEarned = 0;
+	  function recordMatchStats(victory) {
+	    const st = saveState.stats = sanitizeStats(saveState.stats);
+	    st.matches++; if (victory) st.wins++;
+	    st.kills += playerStats.kills; st.deaths += playerStats.deaths;
+	    for (const [id, v] of Object.entries(playerStats.byPlane || {})) {
+	      const p = st.planes[id] || (st.planes[id] = { matches: 0, kills: 0, deaths: 0 });
+	      if (v.used > 0) p.matches++; p.kills += v.kills || 0; p.deaths += v.deaths || 0;
+	    }
+	  }
+	  function planeStatText(id) {
+	    const p = saveState.stats && saveState.stats.planes && saveState.stats.planes[id];
+	    if (!p || !p.matches) return '出撃記録なし';
+	    return `${p.matches}戦 / K ${p.kills} D ${p.deaths} (K/D ${kdText(p.kills, p.deaths)})`;
+	  }
+	  function statsSummaryText() {
+	    const st = saveState.stats; if (!st || !st.matches) return '戦績: 出撃記録なし';
+	    return `戦績: ${st.matches}戦${st.wins}勝 / K ${st.kills} D ${st.deaths} (K/D ${kdText(st.kills, st.deaths)})`;
+	  }
+	  const slFloat = document.createElement('div');
+	  slFloat.style.cssText = 'position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:99999;display:none;padding:4px 14px;border-radius:16px;font:700 13px "Segoe UI",Meiryo,sans-serif;color:#e6ebf2;background:rgba(10,18,28,.85);border:1px solid #aab4c2;pointer-events:none;white-space:nowrap';
+	  document.body.appendChild(slFloat);
+	  setInterval(() => {
+	    const hud = document.getElementById('hud');
+	    const show = gameState !== 'playing' && menuOverlay.style.display === 'none' && !(hud && hud.style.display === 'block');
+	    slFloat.style.display = show ? 'block' : 'none';
+	    if (show) slFloat.textContent = `SL ${(Number(saveState.sl) || 0).toLocaleString()}  |  ${statsSummaryText()}`;
+	  }, 400);
+
+	  // ===== 高度計 =====
+	  const altCanvas = document.getElementById('altCanvas'), altCtx = altCanvas.getContext('2d');
+	  let altVs = 0, altPrevY = null;
+	  function drawAltimeter(dt) {
+	    const wrap = document.getElementById('altWrap');
+	    if (!player || !player.alive) { wrap.style.display = 'none'; altPrevY = null; return; }
+	    wrap.style.display = 'block';
+	    const c = altCtx, S = 276, h = S / 2, R = 120;
+	    const y = Math.max(0, player.pos.y);
+	    if (altPrevY === null) altPrevY = y;
+	    altVs += ((y - altPrevY) / Math.max(dt, 0.001) - altVs) * (1 - Math.exp(-3 * dt)); altPrevY = y;
+	    const ground = Math.max(0, getTerrainHeight(player.pos.x, player.pos.z)), agl = Math.max(0, player.pos.y - ground);
+	    const warn = agl < 250 && altVs < -15;
+	    const flash = warn && (Math.floor(performance.now() / 200) % 2 === 0);
+	    c.clearRect(0, 0, S, S);
+	    c.beginPath(); c.arc(h, h, R, 0, Math.PI * 2); c.fillStyle = 'rgba(4,12,20,0.92)'; c.fill();
+	    c.lineWidth = 3; c.strokeStyle = flash ? '#ff5252' : '#4db8ff'; c.stroke();
+	    const ang = f => f * Math.PI * 2 - Math.PI / 2;
+	    c.strokeStyle = '#cfe0f0';
+	    for (let i = 0; i < 50; i++) {
+	      const a = ang(i / 50), major = i % 5 === 0, r1 = R - (major ? 16 : 9);
+	      c.lineWidth = major ? 2.5 : 1.2;
+	      c.beginPath(); c.moveTo(h + Math.cos(a) * r1, h + Math.sin(a) * r1); c.lineTo(h + Math.cos(a) * (R - 3), h + Math.sin(a) * (R - 3)); c.stroke();
+	    }
+	    c.fillStyle = '#e8f1fa'; c.font = 'bold 22px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+	    for (let i = 0; i < 10; i++) { const a = ang(i / 10); c.fillText(String(i), h + Math.cos(a) * (R - 34), h + Math.sin(a) * (R - 34)); }
+	    c.font = 'bold 15px sans-serif'; c.fillStyle = '#7cd4ff'; c.fillText('ALT x100m', h, h - 46);
+	    if (warn) { c.fillStyle = flash ? '#ff5252' : '#ffd166'; c.font = 'bold 18px sans-serif'; c.fillText('PULL UP', h, h + 50); }
+	    const hand = (f, len, w, col) => {
+	      const a = ang(f);
+	      c.strokeStyle = col; c.lineWidth = w; c.lineCap = 'round';
+	      c.beginPath(); c.moveTo(h - Math.cos(a) * 12, h - Math.sin(a) * 12); c.lineTo(h + Math.cos(a) * len, h + Math.sin(a) * len); c.stroke();
+	    };
+	    hand((y / 10000) % 1, R * 0.50, 9, '#ffd166');   // 短針: 1周=10km
+	    hand((y % 1000) / 1000, R * 0.86, 5, '#ffffff');  // 長針: 1周=1000m
+	    c.beginPath(); c.arc(h, h, 8, 0, Math.PI * 2); c.fillStyle = '#4db8ff'; c.fill();
+	    c.textAlign = 'start'; c.textBaseline = 'alphabetic';
+	    wrap.classList.toggle('warn', warn);
+	    wrap.style.opacity = player.brokenModules.hud ? '0.25' : '1';
+	    document.getElementById('altReadout').textContent = `ALT ${Math.round(y).toLocaleString()} m`;
+	    document.getElementById('altSub').textContent = `AGL ${Math.round(agl)} m | VS ${altVs >= 0 ? '+' : ''}${Math.round(altVs)} m/s`;
+	  }
+
+	  // ===== 被弾モジュール図 (全体HPの代わり) =====
+	  const dmgCanvas = document.getElementById('dmgCanvas'), dmgCtx = dmgCanvas.getContext('2d');
+	  function modFrac(k) {
+	    const m = player.modules[k], mx = player.moduleMax && player.moduleMax[k];
+	    if (!isFinite(m) || !mx) return 1;
+	    return Math.max(0, Math.min(1, m / mx));
+	  }
+	  function modColor(f) { return f <= 0 ? '#59616b' : (f < 0.34 ? '#e74c3c' : (f < 0.67 ? '#f1c40f' : '#2ecc71')); }
+	  function drawDamageDiagram() {
+	    const c = dmgCtx; c.save(); c.scale(2, 2); c.clearRect(0, 0, 250, 130);
+	    if (!player) { c.restore(); return; }
+	    const flash = Math.floor(performance.now() / 250) % 2 === 0;
+	    const P = (pts, mirror) => { c.beginPath(); pts.forEach((p, i) => { const x = mirror ? 130 - p[0] : p[0]; i ? c.lineTo(x, p[1]) : c.moveTo(x, p[1]); }); c.closePath(); };
+	    const zone = (pts, f, both, broken) => {
+	      for (const mir of both ? [false, true] : [false]) {
+	        P(pts, mir); c.fillStyle = broken ? '#2a2f36' : modColor(f); c.fill();
+	        c.lineWidth = 1.2; c.strokeStyle = broken || f <= 0 ? '#ff6b6b' : 'rgba(255,255,255,0.6)'; c.stroke();
+	        if (broken || f <= 0) { c.beginPath(); const xs = pts.map(p => mir ? 130 - p[0] : p[0]), ys = pts.map(p => p[1]);
+	          const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+	          c.moveTo(x0, y0); c.lineTo(x1, y1); c.moveTo(x1, y0); c.lineTo(x0, y1); c.strokeStyle = '#ff6b6b'; c.stroke(); }
+	      }
+	    };
+	    const hasRadar = !!(player.cfg && player.cfg.radarKind);
+	    const fus = Math.min(modFrac('fuselage'), player.maxHp ? player.hp / player.maxHp : 1);
+	    // 主翼 / 水平尾翼 / 垂直尾翼 / 尾部
+	    zone([[59, 50], [10, 88], [10, 98], [59, 86]], modFrac('wingL'), false, player.broken.wingL);
+	    zone([[59, 50], [10, 88], [10, 98], [59, 86]].map(p => [130 - p[0], p[1]]), modFrac('wingR'), false, player.broken.wingR);
+	    zone([[60, 104], [36, 117], [36, 123], [60, 116]], Math.min(modFrac('hTail'), modFrac('tail')), true, player.brokenModules.hTail);
+	    // 胴体
+	    zone([[65, 6], [71, 26], [73, 56], [71, 96], [68, 118], [62, 118], [59, 96], [57, 56], [59, 26]], fus, false, false);
+	    // 機首 (レーダー)
+	    if (hasRadar) zone([[65, 6], [70, 22], [60, 22]], modFrac('radar'), false, player.brokenModules.radar);
+	    // コックピット(操縦系)
+	    c.beginPath(); c.ellipse(65, 40, 4.5, 9, 0, 0, Math.PI * 2); c.fillStyle = modColor(modFrac('controls')); c.fill(); c.lineWidth = 1; c.strokeStyle = 'rgba(255,255,255,0.7)'; c.stroke();
+	    // 燃料タンク
+	    zone([[61, 56], [69, 56], [69, 76], [61, 76]], modFrac('fuelTank'), false, player.brokenModules.fuelTank);
+	    // エンジン (火災時は点滅)
+	    zone([[61, 82], [69, 82], [69, 108], [61, 108]], (player.engineFire > 0 && flash) ? 0.2 : modFrac('engine'), false, player.broken.engine);
+	    // 垂直尾翼
+	    zone([[64, 106], [66, 106], [66, 121], [64, 121]], modFrac('vTail'), false, player.brokenModules.vTail);
+	    // 右側: 搭載機器
+	    const items = [];
+	    if (hasRadar) items.push(['レーダー', 'radar']);
+	    if (hasRadar) items.push(['RWR', 'rwr']);
+	    items.push(['HUD', 'hud'], ['操縦系', 'controls'], ['弾薬庫', 'ammo'], ['燃料', 'fuelTank']);
+	    c.font = '11px sans-serif'; c.textBaseline = 'middle';
+	    items.forEach((it, i) => {
+	      const yy = 12 + i * 18, f = modFrac(it[1]), bad = player.brokenModules[it[1]];
+	      c.fillStyle = bad ? '#59616b' : modColor(f); c.fillRect(142, yy - 6, 11, 11);
+	      c.strokeStyle = bad ? '#ff6b6b' : 'rgba(255,255,255,0.5)'; c.lineWidth = 1; c.strokeRect(142, yy - 6, 11, 11);
+	      c.fillStyle = bad ? '#ff8a8a' : '#cfe0f0'; c.fillText(it[0] + (bad ? ' 故障' : ''), 158, yy);
+	    });
+	    if (player.fuelLeak > 0) { c.fillStyle = '#ff8a8a'; c.fillText('燃料漏れ', 142, 12 + items.length * 18); }
+	    c.textBaseline = 'alphabetic';
+	    c.restore();
+	  }
+
 
   function hasMod(planeId, modKey) {
     return Array.isArray(saveState.mods[planeId]) && saveState.mods[planeId].includes(modKey);
@@ -1389,7 +1582,7 @@
 
       // Module HP & damage state
       this.modules = { fuselage: this.maxHp, wingL: this.maxHp * 0.45, wingR: this.maxHp * 0.45, hTail: this.maxHp * 0.22, vTail: this.maxHp * 0.22, tail: this.maxHp * 0.40, engine: this.maxHp * 0.50, fuelTank: this.maxHp * 0.28, radar: this.maxHp * 0.18, rwr: this.maxHp * 0.16, hud: this.maxHp * 0.16, controls: this.maxHp * 0.25, ammo: this.maxHp * 0.22 };
-      this.brokenModules = { radar:false, rwr:false, hud:false, controls:false, fuelTank:false, ammo:false, hTail:false, vTail:false };
+      this.brokenModules = { radar:false, rwr:false, hud:false, controls:false, fuelTank:false, ammo:false, hTail:false, vTail:false }; this.moduleMax = Object.assign({}, this.modules);
       this.engineFire = 0; this.fuelLeak = 0; this.collisionCooldown = 0;
       this.broken = { wingL: false, wingR: false, tail: false, engine: false };
       this.wingSpinDir = 0;
@@ -1462,7 +1655,7 @@
         fuelTank: Math.round(this.maxHp * 0.28), radar: Math.round(this.maxHp * 0.18), rwr: Math.round(this.maxHp * 0.16),
         hud: Math.round(this.maxHp * 0.16), controls: Math.round(this.maxHp * 0.25), ammo: Math.round(this.maxHp * 0.22)
       };
-      this.brokenModules = { radar:false, rwr:false, hud:false, controls:false, fuelTank:false, ammo:false, hTail:false, vTail:false };
+      this.brokenModules = { radar:false, rwr:false, hud:false, controls:false, fuelTank:false, ammo:false, hTail:false, vTail:false }; this.moduleMax = Object.assign({}, this.modules);
       this.engineFire = 0; this.fuelLeak = 0; this.collisionCooldown = 0;
       this.broken = { wingL: false, wingR: false, tail: false, engine: false };
       this.wingSpinDir = 0;
@@ -1607,7 +1800,7 @@
     deployCountermeasures() {
       if (!this.alive || this.cmCooldown > 0) return;
       if (this.cmMax <= 0) {
-        if (this.isPlayer) showHitFeedback('対抗手段未搭載 (要RP改修 / ランクV以降)', '#ffd166');
+        if (this.isPlayer) showHitFeedback('対抗手段未搭載 (要SL改修 / ランクV以降)', '#ffd166');
         return;
       }
       if (this.cmLeft <= 0) {
@@ -1805,6 +1998,7 @@
       if (this.modules.hTail <= 0) this.brokenModules.hTail = true;
       if (this.modules.vTail <= 0) this.brokenModules.vTail = true;
       for (const k of ['radar','rwr','hud','controls','fuelTank','ammo']) if (this.modules[k] <= 0 && !this.brokenModules[k]) {
+        if ((k === 'radar' || k === 'rwr') && !(this.cfg && this.cfg.radarKind)) { this.brokenModules[k] = true; continue; }   // 未搭載機器の故障は表示しない
         this.brokenModules[k] = true;
         if (k === 'fuelTank') this.fuelLeak = Math.max(this.fuelLeak, 0.20);
         if (k === 'ammo') { if (Math.random() < 0.35) { this.modules.fuselage -= dmg * 0.8; this.hp -= dmg * 0.7; spawnExplosion(this.pos, 18); } }
@@ -1849,7 +2043,7 @@
 
       if (this.isPlayer) {
         showHitFeedback('脱出成功！パラシュート展開', '#7bed9f');
-        playerStats.deaths++; lockedTarget = null; radarHardTarget = null;
+        playerStats.deaths++; bumpPlaneStat(this.spec && this.spec.id, 'deaths'); lockedTarget = null; radarHardTarget = null;
         if (playerStats.respawnsLeft > 0) {
           gameState = 'dead_wait';
           setTimeout(() => { if (gameState === 'dead_wait') openRespawnMenu(); }, 2200);
@@ -1870,12 +2064,12 @@
       addKillFeed(killer ? killer.callsign : 'TERRAIN', this.callsign, killer ? killer.team : 'neutral', this.team);
 
       if (killer && killer.isPlayer && killer !== this) {
-        playerStats.kills++; playerStats.score += 250; playerStats.rpEarned += 140;
+        playerStats.kills++; playerStats.score += 250; playerStats.rpEarned += 140; bumpPlaneStat(killer.spec && killer.spec.id, 'kills');
         showHitFeedback(`撃墜! AIRCRAFT DESTROYED +140RP`, '#ff5252');
       }
 
       if (this.isPlayer) {
-        playerStats.deaths++; lockedTarget = null; radarHardTarget = null;
+        playerStats.deaths++; bumpPlaneStat(this.spec && this.spec.id, 'deaths'); lockedTarget = null; radarHardTarget = null;
         if (playerStats.respawnsLeft > 0) {
           gameState = 'dead_wait';
           setTimeout(() => { if (gameState === 'dead_wait') openRespawnMenu(); }, 2200);
@@ -1992,7 +2186,7 @@
         }
       } else warnEl.style.display = 'none';
 
-      if (!pointerLocked && gameState === 'playing') {
+      if (!pointerLocked && gameState === 'playing' && !actionDown('freeLook')) {
         const camRight = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
         const camUp = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
         const fx = Math.abs(fallbackMouseNorm.x) > 0.06 ? fallbackMouseNorm.x : 0;
@@ -2005,6 +2199,13 @@
       }
 
       const fwd = this.getForward(_v1), up = this.getUp(_v2), right = this.getRight(_v3);
+      { // ピッチアップ/ダウンキー (キーバインド設定可)
+        const pIn = (actionDown('pitchUp') ? 1 : 0) - (actionDown('pitchDown') ? 1 : 0);
+        if (pIn !== 0 && gameState === 'playing') {
+          const camR = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+          aimDir.applyAxisAngle(camR, pIn * dt * 1.1 * (saveState.sensitivity || 1)); aimDir.normalize();
+        }
+      }
       let rollInput = 0;
 	      if (actionDown('rollLeft')) rollInput += 1;
 	      if (actionDown('rollRight')) rollInput -= 1;
@@ -2834,6 +3035,21 @@
       targetFov = player.wep ? 71 : 65;
     }
 
+    { // フリールック: 注視方向だけ回す。離すとなめらかに戻る
+      const flHeld = player.alive && actionDown('freeLook');
+      if (flHeld && !pointerLocked) { freeLookYaw = THREE.MathUtils.clamp(fallbackMouseNorm.x * 2.4, -3, 3); freeLookPitch = THREE.MathUtils.clamp(-fallbackMouseNorm.y * 1.1, -0.9, 1.25); }
+      else if (!flHeld) {
+        const k = Math.exp(-9 * dt); freeLookYaw *= k; freeLookPitch *= k;
+        if (Math.abs(freeLookYaw) < 0.002) freeLookYaw = 0; if (Math.abs(freeLookPitch) < 0.002) freeLookPitch = 0;
+      }
+      if (player.alive && (freeLookYaw !== 0 || freeLookPitch !== 0)) {
+        const fd = desiredLook.clone().sub(desiredCamPos), fl = fd.length() || 1; fd.divideScalar(fl);
+        fd.applyAxisAngle(new THREE.Vector3(0, 1, 0), -freeLookYaw);
+        const rt = new THREE.Vector3().crossVectors(fd, new THREE.Vector3(0, 1, 0)); if (rt.lengthSq() < 1e-6) rt.set(1, 0, 0);
+        fd.applyAxisAngle(rt.normalize(), freeLookPitch).normalize();
+        desiredLook.copy(desiredCamPos).addScaledVector(fd, fl);
+      }
+    }
     const camGround = Math.max(0, getTerrainHeight(desiredCamPos.x, desiredCamPos.z));
     if (desiredCamPos.y < camGround + 4.5) desiredCamPos.y = camGround + 4.5;
 
@@ -2863,20 +3079,30 @@
   }
 
   function updateHUD() {
+    const _hn = performance.now(); const hdt = Math.min(0.1, Math.max(0.001, (_hn - (updateHUD._t || _hn)) / 1000)); updateHUD._t = _hn;
     if (!player) return;
     document.getElementById('hudSpd').textContent = player.brokenModules.hud ? 'HUD故障' : `${Math.round(player.speed * 3.6)} km/h`;
     const trnEl = document.getElementById('hudTrn'), bleeding = player.turnLoad > player.getSustFrac();
     document.getElementById('telemetry').style.opacity = player.brokenModules.hud ? '0.12' : '1';
     document.getElementById('telemetry').title = player.brokenModules.hud ? 'HUD故障' : '';
+    document.getElementById('rwrWrap').style.display = playerHasRwr() ? '' : 'none';
     document.getElementById('rwrWrap').style.borderColor = player.brokenModules.rwr ? '#ff5252' : '';
     document.getElementById('rwrLabel').textContent = player.brokenModules.rwr ? 'RWR FAIL' : 'RWR';
     trnEl.textContent = `${Math.round(player.getTurnCap() * 57.3)}°/s ${player.flaps ? 'FLAP ' : ''}${bleeding ? '▼E減' : ''}`;
     trnEl.className = 'teleVal' + (bleeding ? ' mslReload' : '');
     document.getElementById('hudAlt').textContent = `${Math.max(0, Math.round(player.pos.y))} m`;
-    const gHud = document.getElementById('hudG'); gHud.textContent = `${player.gLoad.toFixed(1)} / ${player.getMaxG().toFixed(1)}G`; gHud.style.color = player.gLoad > player.getMaxG() ? '#ff5252' : '';
+    if (!player.alive) { gViewG = 1; gViewStress = 0; }
+    gViewG += (player.gLoad - gViewG) * (1 - Math.exp(-(player.gLoad > gViewG ? 2.4 : 1.3) * hdt));      // G表示を滑らかに
+    gViewStress += (player.gStress - gViewStress) * (1 - Math.exp(-1.5 * hdt));
+    const gHud = document.getElementById('hudG'); gHud.textContent = `${gViewG.toFixed(1)} / ${player.getMaxG().toFixed(1)}G`; gHud.style.color = gViewG > player.getMaxG() ? '#ff5252' : '';
     document.getElementById('hudFuel').textContent = `${Math.round(player.fuel / player.fuelMax * 100)}% / ${Math.round(player.currentMass).toLocaleString()}kg`;
     document.getElementById('hudConfig').textContent = `${['格納','離陸','戦闘','着陸'][player.flapStage]} / ${player.airBrake ? '展開' : '格納'}`;
-    const gShade = document.getElementById('gVignette'); if (gShade) gShade.style.opacity = String(THREE.MathUtils.clamp((player.gLoad - 4.5) * 0.085 + player.gStress * 0.35, 0, 0.8));
+    const gShade = document.getElementById('gVignette');
+    if (gShade) {   // 視界端のちらつき対策: 目標値へ時間かけて追従 (かかる時は速め/戻りは遅め)
+      const gt = player.alive ? THREE.MathUtils.clamp((gViewG - 4.5) * 0.085 + gViewStress * 0.35, 0, 0.8) : 0;
+      gShadeOp += (gt - gShadeOp) * (1 - Math.exp(-(gt > gShadeOp ? 1.6 : 0.8) * hdt));
+      gShade.style.opacity = gShadeOp.toFixed(3);
+    }
     const thrEl = document.getElementById('hudThr');
     thrEl.textContent = player.wep ? 'WEP 114%' : `${Math.round(player.throttle * 100)}%`;
     thrEl.className = player.wep ? 'teleVal wepActive' : 'teleVal';
@@ -2900,7 +3126,7 @@
         mslEl.className = mslStatus.ready ? 'teleVal mslReady' : 'teleVal';
       }
       if (mslStatus.ready) {
-        lockBanner.textContent = `${mslStatus.spec.msl || mslStatus.kind} (${mslStatus.spec.g}G) ロック完了！ [Space / E] で発射`;
+        lockBanner.textContent = `${mslStatus.spec.msl || mslStatus.kind} (${mslStatus.spec.g}G) ロック完了！ [${keyLabel(bindOf('missile'))}] で発射`;
         lockBanner.style.display = 'block';
         sound.playSeekerBeep();
       } else lockBanner.style.display = 'none';
@@ -2914,7 +3140,7 @@
       document.getElementById('hudCm').textContent = `${player.cmLeft} / ${player.cmMax}`;
     } else cmRow.style.display = 'none';
 
-    const incomingToPlayer = player.alive && missiles.some(m => !m.decoyed && m.target === player);
+    const incomingToPlayer = player.alive && playerHasRwr() && !player.brokenModules.rwr && missiles.some(m => !m.decoyed && m.target === player);
     const rwrEl = document.getElementById('rwrWarn');
     if (incomingToPlayer) {
       rwrEl.style.display = 'block';
@@ -2930,8 +3156,8 @@
     if (player.broken.engine) dmgParts.push('エンジン停止');
     if (player.engineFire > 0) dmgParts.push('エンジン火災');
     if (player.brokenModules.hTail || player.brokenModules.vTail) dmgParts.push('尾翼損傷');
-    if (player.brokenModules.radar) dmgParts.push('レーダー故障');
-    if (player.brokenModules.rwr) dmgParts.push('RWR故障');
+    if (player.brokenModules.radar && player.cfg.radarKind) dmgParts.push('レーダー故障');
+    if (player.brokenModules.rwr && playerHasRwr()) dmgParts.push('RWR故障');
     if (player.brokenModules.hud) dmgParts.push('HUD故障');
     if (player.brokenModules.controls) dmgParts.push('操縦系統');
     if (player.fuelLeak > 0) dmgParts.push('燃料漏れ');
@@ -2947,7 +3173,7 @@
     const ejectPrompt = document.getElementById('ejectPrompt');
     if (player.alive && ejectHoldTime > 0) {
       ejectPrompt.style.display = 'block';
-      document.getElementById('ejectText').textContent = `脱出シーケンス [J長押し] ${(Math.max(0, 3.0 - ejectHoldTime)).toFixed(1)}s`;
+      document.getElementById('ejectText').textContent = `脱出シーケンス [${keyLabel(bindOf('eject'))}長押し] ${(Math.max(0, 3.0 - ejectHoldTime)).toFixed(1)}s`;
       document.getElementById('ejectBar').style.width = `${Math.min(100, (ejectHoldTime / 3.0) * 100)}%`;
     } else {
       ejectPrompt.style.display = 'none';
@@ -2969,6 +3195,7 @@
     }
 
     drawRWR();
+    try { drawAltimeter(hdt); drawDamageDiagram(); } catch (e) { if (!window.__hudWarned) { window.__hudWarned = 1; console.warn('[HUD]', e); } }
 
     if (lockedTarget && lockedTarget.alive) {
       const d = player.pos.distanceTo(lockedTarget.pos);
@@ -3077,6 +3304,7 @@
     ctx.beginPath(); ctx.moveTo(6, half); ctx.lineTo(size - 6, half); ctx.stroke();
 
     if (!player) return;
+    if (!playerHasRwr()) return;
     if (player.brokenModules.rwr) { ctx.fillStyle = '#ff5252'; ctx.font='bold 11px monospace'; ctx.fillText('RWR FAIL', 39, 77); return; }
     const fwd = player.getForward(_v1);
     const yaw = Math.atan2(fwd.x, fwd.z);
@@ -3300,6 +3528,8 @@
 
 	  function renderHangar() {
 	    document.getElementById('rpDisplay').textContent = saveState.rp;
+	    document.getElementById('slDisplay').textContent = Number(saveState.sl) || 0;
+	    document.getElementById('statsBadge').textContent = statsSummaryText();
 	    document.getElementById('distModeSelect').value = saveState.distMode;
 	    refreshEditControls();
     treeGrid.innerHTML = '';
@@ -3368,7 +3598,8 @@
       <div>レーダー: <b>${cfg.radarKind ? `${cfg.radarKind} + ACM` : (insp.radarMslMod ? 'SARH改修で搭載' : 'なし')}</b></div>
       <div>IRCCM: <b>${cfg.irSpec ? (cfg.irSpec.irccm > 0 ? `${Math.round(cfg.irSpec.irccm * 100)}% (${cfg.irSpec.msl})` : `なし (${cfg.irSpec.msl || 'IR'})`) : '—'}</b></div>
       <div>搭載上限: <b>${(cfg.irSpec || cfg.radarMslSpec) ? `IR ${cfg.caps.maxIr} / レーダー ${cfg.caps.maxRad} / 合計 ${cfg.caps.maxTot}` : 'なし'}</b></div>
-      <div>対抗手段: <b>${cfg.cmCount > 0 ? `${cfg.cmCount}発 [H]` : (insp.cmMod ? '改修で搭載可' : 'なし')}</b></div>
+      <div>対抗手段: <b>${cfg.cmCount > 0 ? `${cfg.cmCount}発 [${keyLabel(bindOf('counter'))}]` : (insp.cmMod ? '改修で搭載可' : 'なし')}</b></div>
+      <div>戦績: <b>${planeStatText(insp.id)}</b></div>
     `;
 
     const modsArea = document.getElementById('modsArea');
@@ -3379,7 +3610,7 @@
 
     if (modItems.length > 0) {
       modsArea.style.display = 'block';
-      modsArea.innerHTML = `<div class="modsTitle">機体改修 (RPで追加武装・対抗手段を解放)</div>`;
+      modsArea.innerHTML = `<div class="modsTitle">機体改修 (シルバーライオン SL で追加武装・対抗手段を解放)</div>`;
       for (const m of modItems) {
         const done = hasMod(insp.id, m.key);
         const row = document.createElement('div');
@@ -3390,11 +3621,11 @@
         } else {
           const btn = document.createElement('button');
           btn.className = 'btnMod';
-          btn.disabled = !(unlocked && saveState.rp >= m.cost);
-          btn.textContent = unlocked ? `改修 (-${m.cost} RP)` : `本体未開発`;
+          btn.disabled = !(unlocked && saveState.sl >= m.cost);
+          btn.textContent = unlocked ? `改修 (-${m.cost} SL)` : `本体未開発`;
           btn.onclick = () => {
-            if (!unlocked || saveState.rp < m.cost) return;
-            saveState.rp -= m.cost;
+            if (!unlocked || saveState.sl < m.cost) return;
+            saveState.sl -= m.cost;
             unlockMod(insp.id, m.key);
             delete saveState.loadouts[insp.id];
             saveProgress(); sound.init(); sound.playLock(); renderHangar();
@@ -3521,10 +3752,10 @@
     saveState.deck[saveState.activeSlot] = inspectedPlaneId;
     saveProgress(); sound.init(); sound.playLock(); renderHangar();
   };
-  document.getElementById('bonusRpBtn').onclick = () => { saveState.rp += 1500; saveProgress(); renderHangar(); };
+  document.getElementById('bonusRpBtn').onclick = () => { saveState.rp += 1500; saveState.sl = (Number(saveState.sl) || 0) + 1500; saveProgress(); renderHangar(); };
   document.getElementById('resetSaveBtn').onclick = () => {
     if (!confirm('開発・改修データと配備状況を1930年代の初期状態にリセットしますか？')) return;
-	    saveState = { rp: 0, unlocked: G1_IDS.slice(), mods: {}, loadouts: {}, deck: ['ki10', 'ki10', 'ki10'], activeSlot: 0, distMode: 'rank', sensitivity: 1.0, keybinds: Object.assign({}, DEFAULT_KEYBINDS), matchSettings: Object.assign({}, DEFAULT_MATCH_SETTINGS) };
+	    saveState = { rp: 0, sl: 0, stats: newStats(), unlocked: G1_IDS.slice(), mods: {}, loadouts: {}, deck: ['ki10', 'ki10', 'ki10'], activeSlot: 0, distMode: 'rank', sensitivity: 1.0, keybinds: Object.assign({}, DEFAULT_KEYBINDS), matchSettings: Object.assign({}, DEFAULT_MATCH_SETTINGS) };
     inspectedPlaneId = 'ki10'; saveProgress(); renderHangar();
   };
   window.addEventListener('resize', () => { if (menuOverlay.style.display !== 'none') requestAnimationFrame(drawTreeLines); });
@@ -3559,7 +3790,8 @@
 	  function startNewMatch() {
     clearMatchEntities();
     matchTimeLeft = 900;
-    playerStats = { kills: 0, deaths: 0, hits: 0, score: 0, rpEarned: 0, respawnsLeft: MAX_RESPAWNS, shots: 0, gunHits: 0, mslFired: 0, mslHits: 0, damage: 0 };
+    matchStatsRecorded = false; lastSlEarned = 0;
+    playerStats = { kills: 0, deaths: 0, hits: 0, score: 0, rpEarned: 0, respawnsLeft: MAX_RESPAWNS, shots: 0, gunHits: 0, mslFired: 0, mslHits: 0, damage: 0, byPlane: {} };
 
     const activeSpec = getPlaneById(saveState.deck[saveState.activeSlot]);
     const matchRank = activeSpec.rank, matchGen = activeSpec.gen;
@@ -3605,6 +3837,7 @@
     menuOverlay.style.display = 'none';
     if (EXT && EXT.hangar) EXT.hangar.hide();
     document.getElementById('hud').style.display = 'block';
+    if (player && player.spec) bumpPlaneStat(player.spec.id, 'used');
     gameState = 'playing'; sound.init();
     try { canvas.requestPointerLock(); } catch (e) {}
   }
@@ -3625,7 +3858,14 @@
     if (document.pointerLockElement) document.exitPointerLock();
     mouseLeft = false; mouseRight = false;
     const bonusRp = victory ? 260 : 100;
-    playerStats.rpEarned += bonusRp; saveState.rp += playerStats.rpEarned; saveProgress();
+    let slEarned = lastSlEarned;
+    if (!matchStatsRecorded) {   // 報酬・戦績の記録は1試合1回だけ (最後までプレイした試合のみ)
+      matchStatsRecorded = true;
+      playerStats.rpEarned += bonusRp; saveState.rp += playerStats.rpEarned;
+      slEarned = lastSlEarned = Math.round(playerStats.rpEarned * 1.8) + (victory ? 300 : 120);
+      saveState.sl = (Number(saveState.sl) || 0) + slEarned;
+      recordMatchStats(victory); saveProgress();
+    }
 
     if (EXT && EXT.hangar && EXT.hangar.available) {       // 格納庫版リザルト → 「格納庫へ戻る」でロビーへ
       document.getElementById('hud').style.display = 'none'; menuOverlay.style.display = 'none';
@@ -3633,7 +3873,7 @@
         victory, mapName: activeMap ? activeMap.entry.name : '標準マップ', durationSec: 900 - matchTimeLeft,
         planeName: player && player.spec ? player.spec.name : '', kills: playerStats.kills, deaths: playerStats.deaths, score: playerStats.score,
         damage: playerStats.damage, shots: playerStats.shots, hits: playerStats.gunHits, mslFired: playerStats.mslFired, mslHits: playerStats.mslHits,
-        rpEarned: playerStats.rpEarned, bonusRp, totalRp: saveState.rp
+        rpEarned: playerStats.rpEarned, bonusRp, totalRp: saveState.rp, slEarned, totalSl: saveState.sl
       }, leaveToLobby);
       return;
     }
@@ -3643,13 +3883,14 @@
     document.getElementById('resultStats').style.display = 'grid';
     document.getElementById('menuTitle').textContent = victory ? 'VICTORY! (勝利)' : 'DEFEAT (敗北)';
     document.getElementById('menuSub').textContent = victory
-      ? `勝利報酬 +${bonusRp}RP 獲得！機体開発・RP改修・搭載数調整を行えます。`
-      : `参加報酬 +${bonusRp}RP 獲得！機体開発・RP改修を行いましょう。`;
+      ? `勝利報酬 +${bonusRp}RP 獲得！ +${slEarned}SL 獲得！機体開発(RP)・改修(SL)・搭載数調整を行えます。`
+      : `参加報酬 +${bonusRp}RP 獲得！ +${slEarned}SL 獲得！機体開発(RP)・改修(SL)を行いましょう。`;
     document.getElementById('resKills').textContent = playerStats.kills;
     document.getElementById('resDeaths').textContent = playerStats.deaths;
     document.getElementById('resHits').textContent = playerStats.hits;
     document.getElementById('resScore').textContent = playerStats.score;
     document.getElementById('resRpEarned').textContent = `+${playerStats.rpEarned}`;
+    document.getElementById('resSlEarned').textContent = `+${slEarned}`;
     document.getElementById('startBtn').textContent = 'この配備機体で次の戦闘へ出撃 (NEW BATTLE)';
     renderHangar(); menuOverlay.style.display = 'flex';
   }
@@ -3727,6 +3968,11 @@
     if (gameState !== 'playing') return;
     if (pointerLocked) {
       const sens = (mouseRight ? 0.0014 : 0.0022) * (saveState.sensitivity || 1);
+      if (actionDown('freeLook')) {   // 視点だけ動かす (機体の向き aimDir は変えない)
+        freeLookYaw = THREE.MathUtils.clamp(freeLookYaw + e.movementX * 0.0032, -3.0, 3.0);
+        freeLookPitch = THREE.MathUtils.clamp(freeLookPitch - e.movementY * 0.0032, -0.9, 1.25);
+        return;
+      }
       const camRight = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
       const camUp = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
       aimDir.applyAxisAngle(camUp, -e.movementX * sens);
@@ -3744,6 +3990,7 @@
   }, { passive: true });
 	  window.addEventListener('keydown', e => {
 	    keys[e.code] = true;
+	    if (gameState === 'playing' && e.code.startsWith('Arrow')) e.preventDefault();
 	    if (gameState === 'playing') {
 	      if (isActionCode(e.code, 'target') || e.code === 'Tab') { e.preventDefault(); cycleTarget(); }
 	      else if (isActionCode(e.code, 'missile')) { e.preventDefault(); if (player && player.alive) player.launchMissile(); }
@@ -3880,6 +4127,9 @@
   #minimapWrap { right: 7px; top: 7px; transform: scale(.62); transform-origin: top right; }
   #playerStatus { left: 7px; bottom: 7px; min-width: 180px; padding: 7px 9px; font-size: 10px; }
   #controlsHelp { display: none; }
+  #dmgCanvas { width: 180px; height: 94px; }
+  #altWrap { right: auto; left: 50%; transform: translateX(-50%); bottom: auto; top: 38px; width: auto; padding: 2px 10px; }
+  #altCanvas { display: none; }
   #topBar { top: 4px; gap: 5px; padding: 4px 7px; font-size: 9px; }
   .ticketBarWrap { width: 48px; height: 6px; }
   .editGrid, .keybindGrid { grid-template-columns: repeat(2, minmax(120px, 1fr)); }
