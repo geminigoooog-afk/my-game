@@ -72,7 +72,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   await G.models.init({ glbTimeoutMs: 150 });
   ok(G.models.isManifestLoaded(), 'manifest loaded');
-  ok(G.models._entries.size === 62, 'manifest has 62 entries: ' + G.models._entries.size);
+  ok(G.models._entries.size === 88, 'manifest has 88 entries: ' + G.models._entries.size);
 
   // (1) 正常系
   const t1 = mkTarget(); G.models.attach(t1, 'f15c'); await sleep(40);

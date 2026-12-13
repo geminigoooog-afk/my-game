@@ -259,6 +259,110 @@
   "j20": {
    "model": "62_J-20.glb",
    "collision": "62_J-20.json"
+  },
+  "ki48": {
+   "model": "01_Ki-48.glb",
+   "collision": "01_Ki-48.json"
+  },
+  "g4m1": {
+   "model": "02_G4M1.glb",
+   "collision": "02_G4M1.json"
+  },
+  "f1": {
+   "model": "03_F-1.glb",
+   "collision": "03_F-1.json"
+  },
+  "pe2": {
+   "model": "04_Pe-2.glb",
+   "collision": "04_Pe-2.json"
+  },
+  "tu2": {
+   "model": "05_Tu-2.glb",
+   "collision": "05_Tu-2.json"
+  },
+  "il28": {
+   "model": "06_IL-28.glb",
+   "collision": "06_IL-28.json"
+  },
+  "tu16": {
+   "model": "07_Tu-16.glb",
+   "collision": "07_Tu-16.json"
+  },
+  "su24m": {
+   "model": "08_Su-24M.glb",
+   "collision": "08_Su-24M.json"
+  },
+  "tu22m3": {
+   "model": "09_Tu-22M3.glb",
+   "collision": "09_Tu-22M3.json"
+  },
+  "he111": {
+   "model": "10_He111H.glb",
+   "collision": "10_He111H.json"
+  },
+  "ju88": {
+   "model": "11_Ju88A-4.glb",
+   "collision": "11_Ju88A-4.json"
+  },
+  "il28de": {
+   "model": "12.5_IL-28_EG.glb",
+   "collision": "12.5_IL-28_EG.json"
+  },
+  "ar234": {
+   "model": "13_Ar234B.glb",
+   "collision": "13_Ar234B.json"
+  },
+  "tornado": {
+   "model": "14_Tornado_IDS.glb",
+   "collision": "14_Tornado_IDS.json"
+  },
+  "b26": {
+   "model": "15_B-26B.glb",
+   "collision": "15_B-26B.json"
+  },
+  "b17": {
+   "model": "16_B-17G.glb",
+   "collision": "16_B-17G.json"
+  },
+  "b57": {
+   "model": "17_B-57B.glb",
+   "collision": "17_B-57B.json"
+  },
+  "b52": {
+   "model": "18_B-52D.glb",
+   "collision": "18_B-52D.json"
+  },
+  "a10": {
+   "model": "19_A-10A.glb",
+   "collision": "19_A-10A.json"
+  },
+  "f111": {
+   "model": "20_F-111.glb",
+   "collision": "20_F-111.json"
+  },
+  "b18": {
+   "model": "21_SaabB18B.glb",
+   "collision": "21_SaabB18B.json"
+  },
+  "a32": {
+   "model": "22_SaabA32A.glb",
+   "collision": "22_SaabA32A.json"
+  },
+  "aj37": {
+   "model": "23_AJ37.glb",
+   "collision": "23_AJ37.json"
+  },
+  "h6": {
+   "model": "24_H-6.glb",
+   "collision": "24_H-6.json"
+  },
+  "q5": {
+   "model": "25_Q-5.glb",
+   "collision": "25_Q-5.json"
+  },
+  "jh7": {
+   "model": "26_JH-7.glb",
+   "collision": "26_JH-7.json"
   }
  }
 }

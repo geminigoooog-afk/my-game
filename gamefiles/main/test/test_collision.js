@@ -120,7 +120,7 @@ for (const f of fs.readdirSync(path.join(__dirname, '../collision'))) {
   const j = JSON.parse(fs.readFileSync(path.join(__dirname, '../collision', f), 'utf8'));
   if (C.define('file:' + f, j) && warns.length === 0) nOk++; else console.log('  invalid file', f, warns);
 }
-ok(nOk === 62, 'all 62 collision files valid: ' + nOk);
+ok(nOk === 88, 'all 88 collision files valid: ' + nOk);
 
 // 11) 性能: 弾 vs 全機体の概算
 const ships = []; for (let i = 0; i < 22; i++) ships.push(mk('f15c', P(Math.random() * 8000, Math.random() * 3000, Math.random() * 8000), yaw(Math.random() * 360), 1, i === 0));
