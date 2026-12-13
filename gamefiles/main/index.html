@@ -4617,11 +4617,14 @@
   window.addEventListener('keydown', (e) => { if (e.code === 'Escape' && !(e.target && e.target.closest && e.target.closest('.keybindRow'))) closeModals(); });
   byId('wtResearchBar').onclick = () => { lobbyTreeOpen = !lobbyTreeOpen; lobbyNeedScroll = true; renderHangar(); };
   byId('wtPresetBtn').onclick = () => openModal('presetModal');
-  window.addEventListener('keydown', (e) => {   // 格納庫で P キー: SL と RP が 10,000 ずつ増える
-    if (e.code !== 'KeyP' || e.repeat || gameState !== 'menu' || menuOverlay.style.display === 'none' || document.querySelector('.wtModal.open')) return;
+  document.addEventListener('keydown', (e) => {   // 格納庫で 0 キー: SL と RP が 10,000 ずつ増える
+    const isZeroKey = e.key === '0' || e.code === 'Digit0' || e.code === 'Numpad0';
+    if (!isZeroKey || e.repeat || gameState !== 'menu' || document.querySelector('.wtModal.open')) return;
     if (e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
-    saveState.rp += 10000; saveState.sl = (Number(saveState.sl) || 0) + 10000; saveProgress(); renderHangar(); lobbyToast('+10,000 RP / +10,000 SL');
-  });
+    e.preventDefault();
+    saveState.rp = (Number(saveState.rp) || 0) + 10000; saveState.sl = (Number(saveState.sl) || 0) + 10000;
+    saveProgress(); renderHangar(); lobbyToast('+10,000 RP / +10,000 SL');
+  }, true);
   byId('bonusRpBtn').onclick = () => { saveState.rp += 1500; saveState.sl = (Number(saveState.sl) || 0) + 1500; saveProgress(); renderHangar(); };
   byId('resetSaveBtn').onclick = () => {
     if (!confirm('研究・購入・改造データと配備状況を1930年代の初期状態にリセットしますか？')) return;
