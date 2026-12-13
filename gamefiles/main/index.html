@@ -520,6 +520,9 @@
 .chips { display: flex; flex-wrap: wrap; gap: 6px; } .chips span { padding: 4px 11px; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.15); border-radius: 14px; font-size: 12px; color: #dbe6f1; }
 #resultDetail { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; margin: 4px 0 2px; font-size: 11.5px; color: #b8cde0; }
 @media (max-width: 700px) { .kbGrid, .mdCards { grid-template-columns: 1fr; } .sliderBox input { width: 130px; } }
+#goBtn { position: absolute; left: 50%; bottom: 170px; transform: translateX(-50%); pointer-events: auto; display: none; padding: 9px 30px; font: 800 19px "Segoe UI", Meiryo, sans-serif; letter-spacing: 1px; color: #fff; background: linear-gradient(180deg, #e0462f, #a3231a); border: 1px solid #ff8a76; cursor: pointer; }
+#goBtn:hover { filter: brightness(1.15); }
+.seg { flex-wrap: wrap; }
 </style>
 </head>
 <body>
@@ -572,7 +575,7 @@
     <canvas id="radarCanvas" width="168" height="160"></canvas>
   </div>
 
-  <div id="groundMarkers"></div><div id="ccipMark">◎</div><div id="landHint"></div><div id="baseStatus"></div>
+  <div id="groundMarkers"></div><div id="ccipMark">◎</div><button id="goBtn" type="button">GO ▶ 基地上空(高度100m)へ</button><div id="landHint"></div><div id="baseStatus"></div>
   <div id="altWrap"><canvas id="altCanvas" width="276" height="276"></canvas><div id="altReadout">ALT 0 m</div><div id="altSub">AGL 0 m | VS +0 m/s</div></div>
   <div id="playerStatus">
     <div id="planeNameHud">Ki-10-II</div>
@@ -961,7 +964,7 @@
 	  const SAVE_KEY = 'sky_thunder_tree_save_v4';
 	  const DEFAULT_KEYBINDS = { throttleUp:'KeyW', throttleDown:'KeyS', rollLeft:'KeyA', rollRight:'KeyD', missile:'Space', target:'KeyF', radar:'KeyZ', lock:'KeyB', counter:'KeyH', flaps:'KeyG', brake:'KeyX', reload:'KeyR', missileKind:'KeyV', mute:'KeyM', missileCam:'KeyU', eject:'KeyJ', freeLook:'KeyC', pitchUp:'ArrowUp', pitchDown:'ArrowDown', gear:'KeyL', bomb:'KeyE' };
 	  const ACTION_LABELS = { throttleUp:'加速', throttleDown:'減速', rollLeft:'ロール左', rollRight:'ロール右', missile:'ミサイル', target:'目標切替', radar:'レーダー', lock:'ハードロック', counter:'対抗手段', flaps:'フラップ', brake:'エアブレーキ', reload:'リロード', missileKind:'ミサイル切替', mute:'ミュート', missileCam:'ミサイル視点', eject:'脱出', freeLook:'フリールック(視点のみ)', pitchUp:'ピッチアップ', pitchDown:'ピッチダウン', gear:'ランディングギア', bomb:'爆弾投下' };
-	  const DEFAULT_MATCH_SETTINGS = { mode:'normal', enemyCount:10, allyCount:9, enemyType:'bot', enemyStartKm:10, allyStartKm:10 };
+	  const DEFAULT_MATCH_SETTINGS = { mode:'normal', enemyCount:10, allyCount:9, enemyType:'bot', enemyStartKm:10, allyStartKm:10, mapId:'random' };
 	  let saveState = {
     rp: 0, sl: 0, stats: newStats(),
     unlocked: G1_IDS.slice(),
@@ -1067,7 +1070,8 @@
 	        <button class="mdCard ${edit ? 'on' : ''}" data-mode="edit"><b>エディット戦</b><span>人数・敵の種類・開始位置を自由に設定</span><small>練習・検証向け (基地・爆撃機なし)</small></button>
 	      </div>
 	      <div class="mdSec"><div class="mdTitle">交戦開始距離</div>${seg('dist', saveState.distMode, [['rank', 'ランク連動 (8〜50km)'], ['fixed10', '固定 10km (高速戦)']])}<div class="mdNote">現在の設定: ${km} km (G${act.gen})</div></div>
-	      ${edit ? `<div class="mdSec"><div class="mdTitle">人数</div>${step('enemyCount', '敵', s.enemyCount, 10)}${step('allyCount', '味方', s.allyCount, 9)}</div>
+	      ${edit ? `<div class="mdSec"><div class="mdTitle">マップ</div>${seg('mapId', s.mapId || 'random', [['random', 'ランダム'], ['generic', '標準マップ']].concat(((typeof EXT !== 'undefined' && EXT && EXT.maps && EXT.maps.entries) ? EXT.maps.entries() : []).filter(e => (e.role || 'battle') === 'battle' && e.enabled !== false).map(e => [e.id, e.name || e.id])))}<div class="mdNote">出撃のたびに選んだマップで開始します (通常戦は従来どおりランダム)</div></div>
+	      <div class="mdSec"><div class="mdTitle">人数</div>${step('enemyCount', '敵', s.enemyCount, 10)}${step('allyCount', '味方', s.allyCount, 9)}</div>
 	      <div class="mdSec"><div class="mdTitle">敵の種類</div>${seg('enemyType', s.enemyType, [['bot', 'ボット (AI)'], ['target', '的 (射撃検証用)']])}</div>
 	      <div class="mdSec"><div class="mdTitle">開始位置 (中心からの距離)</div>${slider('enemyStartKm', '敵', s.enemyStartKm)}${slider('allyStartKm', '味方', s.allyStartKm)}</div>`
 	      : `<div class="mdSec mdFixed"><div class="mdTitle">通常戦の固定設定</div><div class="chips"><span>味方 10機</span><span>敵 10機</span><span>各軍 爆撃機1機</span><span>基地 3箇所ずつ</span><span>編隊: 5機横列 × 最大3列</span><span>初期高度 1100m〜</span></div></div>`}`;
@@ -2366,7 +2370,7 @@
     }
     gearLimit() { return Math.max(this.spec.minSpeed * 1.9, this.spec.maxSpeed * 0.52); }
     landSpeedMax() { return Math.max(this.getStallSpeed() * 1.45, this.spec.minSpeed * 1.45); }
-    takeoffSpeed() { return Math.max(this.getStallSpeed() * 1.12, this.spec.minSpeed * 1.05); }
+    takeoffSpeed() { return Math.max(this.getStallSpeed() * 1.05, this.spec.minSpeed * 0.95); }
     toggleGear() {
       if (!this.alive || this.onGround) return;
       if (this.gearBroken) { if (this.isPlayer) showHitFeedback('降着装置が損壊しています', '#ff9f43'); return; }
@@ -2408,7 +2412,7 @@
       const fwd = this.getForward(_v1); this.vel.copy(fwd).multiplyScalar(this.speed); this.pos.addScaledVector(this.vel, dt);
       this.pos.y = gAt(this.pos.x, this.pos.z) + 2.2;
       if (!airfieldAt(this.team, this.pos.x, this.pos.z, 170)) { showHitFeedback('滑走路を逸脱!', '#ff5252'); this.die(this.lastAttacker); return; }
-      if (this.speed >= this.takeoffSpeed() && engOk && (aimDir.y > 0.14 || actionDown('pitchUp'))) {   // 離陸
+      if (this.speed >= this.takeoffSpeed() && engOk && (aimDir.y > 0.04 || actionDown('pitchUp'))) {   // 離陸
         this.onGround = false; this.serviceMsg = '';
         _q1.setFromAxisAngle(this.getRight(_v2), 0.13); this.quat.premultiply(_q1); this.quat.normalize();
         aimDir.copy(this.getForward(new THREE.Vector3())); showHitFeedback(`離陸! ギア格納[${keyLabel(bindOf('gear'))}]`, '#9bdcff');
@@ -2417,7 +2421,7 @@
       const onRw = !!airfieldAt(this.team, this.pos.x, this.pos.z, 20);
       if (this.speed < 5 && onRw && !this.serviced) {
         this.serviceT += dt; this.serviceMsg = `整備中… ${Math.min(100, Math.round(this.serviceT / 4 * 100))}%`;
-        if (this.serviceT >= 4) { this.rearmAndRepair(); this.serviced = true; this.serviceT = 0; this.serviceMsg = '整備完了: 修理・再装填・給油'; }
+        if (this.serviceT >= 4) { this.rearmAndRepair(); this.serviced = true; this.serviceT = 0; this.serviceMsg = '整備完了: GOボタン(またはEnter)で基地上空へ'; if (document.pointerLockElement) document.exitPointerLock(); }
       } else { this.serviceT = 0; if (this.speed > 20) { this.serviced = false; this.serviceMsg = ''; } }
     }
     rearmAndRepair() {
@@ -2425,6 +2429,25 @@
       this.irLeft = this.irMax; this.radarMslLeft = this.radarMslMax; this.mslReloadTimer = 0; this.cmLeft = this.cmMax;
       this.fuel = this.fuelMax; this.bombsLeft = this.bombMax; this.gearBroken = false; this.engineFire = 0; this.fuelLeak = 0;
       if (this.isPlayer) { showHitFeedback('整備完了: 機体修理・弾薬/燃料/爆弾を補給', '#7bed9f'); sound.playLock(); }
+    }
+    warpToBase() {   // 整備完了後: 自軍基地の上空100mへ、敵に向かう向きで巡航速度ワープ
+      if (!this.alive || !this.onGround || !this.serviced) return;
+      const af = airfields.find(a => a.team === this.team), mine = bases.filter(b => b.team === this.team && b.alive), foes = bases.filter(b => b.team !== this.team && b.alive);
+      const near = (list, p) => list.reduce((a, b) => (Math.hypot(a.x - p.x, a.z - p.z) <= Math.hypot(b.x - p.x, b.z - p.z) ? a : b));
+      const from = mine.length ? near(mine, this.pos) : (af ? { x: af.x, z: af.z } : { x: this.pos.x, z: this.pos.z });
+      const to = foes.length ? near(foes, from) : { x: 0, z: this.team === 'blue' ? -9000 : 9000 };
+      const dir = new THREE.Vector3(to.x - from.x, 0, to.z - from.z); if (dir.lengthSq() < 1) dir.set(0, 0, this.team === 'blue' ? -1 : 1); dir.normalize();
+      const spot = new THREE.Vector3(from.x, gAt(from.x, from.z) + 100, from.z), side = new THREE.Vector3(dir.z, 0, -dir.x), offs = [0, 1, -1, 2, -2];
+      for (let k = 0; k < 15; k++) {   // 味方機とぶつからない位置を探す (横にずらし、だめなら上へ)
+        const c = spot.clone().addScaledVector(side, offs[k % 5] * 180); c.y += Math.floor(k / 5) * 120;
+        if (!aircrafts.some(a => a !== this && a.alive && a.pos.distanceTo(c) < 170)) { spot.copy(c); break; }
+      }
+      this.quat.setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(0, 0, 0), dir.clone().negate(), new THREE.Vector3(0, 1, 0)));
+      this.pos.copy(spot); this.onGround = false; this.gearDown = false; if (this.gearGroup) this.gearGroup.visible = false;
+      this.speed = Math.max(this.spec.minSpeed * 1.6, this.spec.maxSpeed * 0.7); this.throttle = 0.8; this.vel.copy(dir).multiplyScalar(this.speed);
+      aimDir.copy(dir); this.serviceMsg = ''; this.serviced = false; this.collisionCooldown = 2.5;
+      showHitFeedback(`基地上空(高度100m)へ出撃! 巡航 ${Math.round(this.speed * 3.6)}km/h`, '#7bed9f');
+      try { canvas.requestPointerLock(); } catch (e) {}
     }
     dropBomb() {
       if (!this.alive || this.onGround || this.bombsLeft <= 0 || this.bombCooldown > 0) return;
@@ -3140,6 +3163,8 @@
       if (hit && hit.t < 38) { const p = projectToScreen(hit.point); if (p.inFront) { cc.style.display = 'block'; cc.style.left = `${p.x}px`; cc.style.top = `${p.y}px`; cc.textContent = `◎ ${(player.pos.distanceTo(hit.point) / 1000).toFixed(1)}km`; } else cc.style.display = 'none'; }
       else cc.style.display = 'none';
     } else cc.style.display = 'none';
+    const gb = document.getElementById('goBtn'); if (!gb._b) { gb._b = 1; gb.onclick = () => { if (player) player.warpToBase(); }; }
+    gb.style.display = (player.alive && player.onGround && player.serviced) ? 'block' : 'none';
     const lh = document.getElementById('landHint'), af = airfields.find(a => a.team === player.team);
     if (player.alive && af) {
       const d = Math.hypot(af.x - player.pos.x, af.z - player.pos.z);
@@ -3202,7 +3227,7 @@
   function resolveAircraftCollisions() {
     for (let i = 0; i < aircrafts.length; i++) for (let j = i + 1; j < aircrafts.length; j++) {
       const a = aircrafts[i], b = aircrafts[j];
-      if (!a.alive || !b.alive || a.collisionCooldown > 0 || b.collisionCooldown > 0) continue;
+      if (!a.alive || !b.alive || a.onGround || b.onGround || a.collisionCooldown > 0 || b.collisionCooldown > 0) continue;   // 地上(整備中)の機体とは衝突しない
       const d2 = a.pos.distanceToSquared(b.pos);
       if (!acBodyContact(a, b, d2)) continue;
       const relativeSpeed = a.vel.distanceTo(b.vel);
@@ -4336,15 +4361,7 @@
 	    const stripe = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 190), new THREE.MeshBasicMaterial({ color: 0xd9b52a })); stripe.rotation.x = -Math.PI / 2; stripe.position.set(0, 0.03, 0); sc.add(stripe);
 	    const turn = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.3, 56), new THREE.MeshPhongMaterial({ color: 0x3a4048, shininess: 40 })); turn.position.y = 0.15; sc.add(turn);
 	    const wrapper = new THREE.Group(); sc.add(wrapper);
-    try {   // 仕様: maps/hangar.glb を格納庫背景に使用 (ターンテーブル上に機体を置く)。無ければ手続き生成の背景のまま
-      if (THREE.GLTFLoader) new THREE.GLTFLoader().load('maps/hangar.glb', (gltf) => {
-        const root = gltf.scene; sc.add(root); floor.visible = false; wall.visible = false; stripe.visible = false;
-        const bb = new THREE.Box3().setFromObject(root); let tt = null; root.traverse(o => { if (!tt && /turn/i.test(o.name || '')) tt = o; });
-        if (tt) { const tb = new THREE.Box3().setFromObject(tt), c = tb.getCenter(new THREE.Vector3()); wrapper.position.set(c.x, tb.max.y, c.z); turn.visible = false; }
-        else wrapper.position.set(0, bb.min.y, 0);
-        sc.background = new THREE.Color(0x2b3138); sc.fog = new THREE.Fog(0x2b3138, 90, 280);
-      }, undefined, () => {});
-    } catch (e) {}
+    // (maps/hangar.glb の読込は、背景が灰色になる不具合の原因だったため無効化。手続き生成の格納庫背景を使用)
 	    let inner = null, curKey = '', radius = 8, ty = 1.5, fitT = 99;
 	    let theta = 2.3, phi = 0.2, zoom = 1, idle = 0, drag = null;
 	    let frames = 0, fpsT = performance.now();
@@ -4776,8 +4793,14 @@
         player.spawn(); updateTeamTickets(); beginSortie();
       } else startNewMatch();
     };
+    const msx = saveState.matchSettings, pickMap = (msx.mode === 'edit') ? (msx.mapId || 'random') : 'random';   // マップ指定はエディット戦のみ
     const prepareMap = (EXT && EXT.maps && !respawn)
-      ? () => EXT.maps.prepare().then((inst) => applyMap(inst), () => applyMap(null))    // 使えるマップが無ければ inst=null → 汎用マップ
+      ? (pickMap === 'generic' ? () => Promise.resolve().then(() => applyMap(null))
+        : () => {
+          let restore = null;
+          if (pickMap !== 'random') { try { const es = EXT.maps.entries(), old = es.map(e => e.weight); es.forEach(e => { e.weight = (e.id === pickMap) ? 1000 : 0.0001; }); restore = () => es.forEach((e, i) => { e.weight = old[i]; }); } catch (err) {} }
+          return EXT.maps.prepare().then((inst) => { if (restore) restore(); applyMap(inst); }, () => { if (restore) restore(); applyMap(null); });   // 使えるマップが無ければ汎用マップ
+        })
       : () => Promise.resolve();
     let ids = [];
     try {
@@ -4869,6 +4892,7 @@
 	      else if (isActionCode(e.code, 'flaps')) { if (player && player.alive) player.toggleFlaps(); }
 	      else if (isActionCode(e.code, 'brake')) { if (player && player.alive) player.toggleAirBrake(); }
 	      else if (isActionCode(e.code, 'gear')) { if (player && player.alive) player.toggleGear(); }
+	      else if (e.code === 'Enter') { if (player && player.alive && player.onGround && player.serviced) player.warpToBase(); }
 	      else if (isActionCode(e.code, 'reload') && player && player.alive) player.startReload();
 	      else if (isActionCode(e.code, 'mute')) sound.muted = !sound.muted;
     }
