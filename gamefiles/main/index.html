@@ -3576,6 +3576,8 @@
 
   function spawnAbandonedWreck(ac) {
     const wreckMesh = createPlaneMesh(ac.team, ac.spec, false);
+    applyAircraftModel(wreckMesh, ac.spec);   // 外部GLBモデルの機体は残骸もGLBで表示
+    if (ac.spec.meshScale > 1) wreckMesh.scale.setScalar(ac.spec.meshScale);
     if (ac.broken.wingL && wreckMesh.userData.wingL) wreckMesh.userData.wingL.visible = false;
     if (ac.broken.wingR && wreckMesh.userData.wingR) wreckMesh.userData.wingR.visible = false;
     if (ac.broken.tail && wreckMesh.userData.tail) wreckMesh.userData.tail.visible = false;

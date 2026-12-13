@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "units": "game-meters (entity local, model scaled to 11m max dimension)",
+  "coordinateSystem": "+Z=nose, +Y=up, +X=left wing; origin=model bounding-box center",
+  "margin": {"player": 1.5, "ai": 3.2, "body": 1.5},
+  "name": "Pe-2",
+  "colliders": [
+    {"id": "fuselage", "type": "capsule", "target": "fuselage", "module": "fuselage", "position": [0.0, 0.0, -0.08], "rotation": [0, 0, 0], "size": {"radius": 0.61, "length": 7.63, "axis": "z"}, "damageMultiplier": 1.0, "priority": 1},
+    {"id": "engine", "type": "sphere", "target": "engine", "module": "engine", "position": [0.0, 0.0, 2.68], "rotation": [0, 0, 0], "size": {"radius": 0.81}, "damageMultiplier": 1.0, "priority": 3},
+    {"id": "cockpit", "type": "sphere", "target": "cockpit", "module": "controls", "position": [0.0, 0.32, 1.13], "rotation": [0, 0, 0], "size": {"radius": 0.45}, "damageMultiplier": 1.0, "priority": 3},
+    {"id": "fuelTank", "type": "box", "target": "fuelTank", "module": "fuelTank", "position": [0.0, 0.0, -0.32], "rotation": [0, 0, 0], "size": {"x": 0.85, "y": 0.85, "z": 1.62}, "damageMultiplier": 1.0, "priority": 2},
+    {"id": "wingL", "type": "box", "target": "wingL", "module": "wingL", "position": [3.3, 0.0, 0.17], "rotation": [0, 0, 0], "size": {"x": 4.4, "y": 0.25, "z": 1.62}, "damageMultiplier": 1.0, "priority": 3},
+    {"id": "wingR", "type": "box", "target": "wingR", "module": "wingR", "position": [-3.3, 0.0, 0.17], "rotation": [0, 0, 0], "size": {"x": 4.4, "y": 0.25, "z": 1.62}, "damageMultiplier": 1.0, "priority": 3},
+    {"id": "hTail", "type": "box", "target": "hTail", "module": "hTail", "position": [0.0, 0.0, -3.33], "rotation": [0, 0, 0], "size": {"x": 3.3, "y": 0.25, "z": 0.98}, "damageMultiplier": 1.0, "priority": 3},
+    {"id": "vTail", "type": "box", "target": "vTail", "module": "vTail", "position": [0.0, 0.45, -3.17], "rotation": [0, 0, 0], "size": {"x": 0.36, "y": 0.86, "z": 1.13}, "damageMultiplier": 1.0, "priority": 3}
+  ]
+}

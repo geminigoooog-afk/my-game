@@ -1,258 +1,271 @@
 /* =====================================================================
- * model-loader.js  -  外部GLBモデル読み込みシステム
+ * js/model-loader.js  —  SKY THUNDER 外部機体モデル(GLB)ローダー
  *
- *  - models/models.json（機体ID → GLB / 当たり判定JSON の対応表）を読み込む
- *  - GLB は既存と同じ THREE.GLTFLoader (r128) で読み込み、同一ファイルはキャッシュ共有
- *  - 失敗（ファイル無し/破損/タイムアウト/ローダー無し）しても例外を外へ出さず、
- *    呼び出し側は従来の手続き生成メッシュをそのまま使い続ける
- *  - 当たり判定JSONは collision-system.js 側で並行して読み込む（モデルとは独立）
+ *  index.html から GameExt.models.* として呼ばれる:
+ *    init()                 models/models.json を読み込む
+ *    prefetch(ids)          指定機体のGLB/当たり判定JSONを先読み
+ *    whenReady(ids)         先読み完了で解決する Promise (失敗しても resolve)
+ *    attach(target, id)     createPlaneMesh() が作った Group を GLB モデルに差し替える
+ *    collisionData(id)      当たり判定JSON(生データ)  ※collision-system.js が参照
  *
- *  公開API (window.GameExt.models):
- *    init(opts)                  マニフェスト読込を開始（多重呼び出し可）
- *    attach(targetGroup, id)     読み込めたら targetGroup の子をGLBに差し替える
- *    whenReady(ids, timeoutMs)   指定機体の読込完了(または失敗/タイムアウト)まで待つ。reject しない
- *    prefetch(ids)               バックグラウンドで先読み
- *    status(id) / errors / report()
+ *  GLB規約 (bomber_attacker_models): +Z=機首 / +Y=上 / +X=左翼 / 実寸(m)
+ *  ゲーム内では最大寸法 11m に正規化し、原点をバウンディングボックス中心に置く
+ *  (当たり判定JSONと同じ座標系)。機体ごとの拡大(spec.meshScale)は
+ *  ゲーム側が mesh.scale で掛ける。
+ *
+ *  読み込み失敗・ファイル欠落時は何もせず、従来の手続き生成モデルのまま動く。
  * ===================================================================== */
-(function (global) {
+(function () {
   'use strict';
-  const NS = global.GameExt = global.GameExt || {};
+  const G = (window.GameExt = window.GameExt || {});
 
-  const cfg = {
-    manifestUrl: 'models/models.json',
-    modelDir: 'models/',
-    collisionDir: 'collision/',
-    manifestTimeoutMs: 8000,
-    glbTimeoutMs: 20000,
-    startWaitMs: 8000,
-    fit: { mode: 'maxDimension', size: 11, recenter: true },   // 既存の正規化(最大寸法11m・中心合わせ)を踏襲
-    rotationYDeg: 0
+  const state = {
+    cfg: null,            // models.json
+    initP: null,          // init() の Promise
+    entries: {},          // id -> { glb, collision }
+    glb: {},              // id -> { promise, status:'loading'|'ready'|'failed', proto }
+    col: {},              // id -> { promise, data }
+    pending: {},          // id -> [target, ...]   GLB到着待ちの attach
+    warned: false,
   };
-  const entries = new Map();        // id -> 正規化済みマニフェストエントリ
-  const records = new Map();        // id -> { phase, promise, rec, error }
-  const glbCache = new Map();       // url -> Promise<Object3D|null>
-  const errors = [];
-  const reported = new Set();
-  let manifestPromise = null;
-  let manifestOk = false;
-  let gltfLoader = null;
 
-  function warn(msg) {
-    if (reported.has(msg)) return;
-    reported.add(msg);
-    errors.push(msg);
-    try { console.warn('[GameExt/models] ' + msg); } catch (e) {}
-  }
-  const isNum = (v) => typeof v === 'number' && isFinite(v);
-  const baseName = (p) => String(p).replace(/^.*[\\/]/, '');
-  const withDir = (dir, p) => (/^(https?:)?\/\//.test(p) || p.startsWith('/') || p.startsWith(dir)) ? p : dir + p;
-
-  // ---------------------------------------------------------------
-  // マニフェスト
-  // ---------------------------------------------------------------
-  function normalizeEntry(id, raw) {
-    const e = {
-      id, modelUrl: null, collisionUrl: null,
-      rotationYDeg: cfg.rotationYDeg, fit: Object.assign({}, cfg.fit), offset: [0, 0, 0], visualParts: null
-    };
-    const obj = (typeof raw === 'string') ? { model: raw } : raw;
-    if (!obj || typeof obj !== 'object' || typeof obj.model !== 'string' || !obj.model) {
-      warn(`models.json: "${id}" の指定が不正です("model" に文字列でGLBファイル名を指定)。規約パスで試行します`);
-      return conventionEntry(id);
-    }
-    e.modelUrl = withDir(cfg.modelDir, obj.model);
-    if (obj.collision === null || obj.collision === false) e.collisionUrl = null;
-    else if (typeof obj.collision === 'string' && obj.collision) e.collisionUrl = withDir(cfg.collisionDir, obj.collision);
-    else e.collisionUrl = cfg.collisionDir + baseName(obj.model).replace(/\.(glb|gltf)$/i, '') + '.json';
-    if (obj.rotationY !== undefined) { if (isNum(obj.rotationY)) e.rotationYDeg = obj.rotationY; else warn(`models.json: "${id}".rotationY が数値ではありません`); }
-    if (obj.fit && typeof obj.fit === 'object') {
-      if (obj.fit.mode === 'scale' && isNum(obj.fit.scale) && obj.fit.scale > 0) { e.fit.mode = 'scale'; e.fit.scale = obj.fit.scale; }
-      else if (obj.fit.mode === 'maxDimension' && isNum(obj.fit.size) && obj.fit.size > 0) { e.fit.mode = 'maxDimension'; e.fit.size = obj.fit.size; }
-      else if (obj.fit.mode !== undefined) warn(`models.json: "${id}".fit が不正です(mode: maxDimension+size / scale+scale)`);
-      if (typeof obj.fit.recenter === 'boolean') e.fit.recenter = obj.fit.recenter;
-    }
-    if (Array.isArray(obj.offset) && obj.offset.length === 3 && obj.offset.every(isNum)) e.offset = obj.offset;
-    else if (obj.offset !== undefined) warn(`models.json: "${id}".offset は [x,y,z] の数値です`);
-    if (obj.visualParts && typeof obj.visualParts === 'object') e.visualParts = obj.visualParts;
-    return e;
-  }
-  function conventionEntry(id) {
-    return {
-      id, modelUrl: cfg.modelDir + id + '.glb', collisionUrl: cfg.collisionDir + id + '.json',
-      rotationYDeg: cfg.rotationYDeg, fit: Object.assign({}, cfg.fit), offset: [0, 0, 0], visualParts: null
-    };
+  function warn(msg, e) {
+    if (state.warned && !e) return;
+    state.warned = true;
+    console.warn('[GameExt.models] ' + msg, e || '');
   }
 
-  function ensureManifest() {
-    if (manifestPromise) return manifestPromise;
-    let timer = null;
-    const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
-    const timeout = new Promise((resolve) => { timer = setTimeout(() => { if (ctrl) ctrl.abort(); resolve('__timeout__'); }, cfg.manifestTimeoutMs); });
-    const job = fetch(cfg.manifestUrl, ctrl ? { signal: ctrl.signal } : undefined).then((res) => {
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      return res.json();
-    });
-    manifestPromise = Promise.race([job, timeout]).then((json) => {
-      clearTimeout(timer);
-      if (json === '__timeout__') throw new Error('タイムアウト');
-      if (!json || typeof json !== 'object' || !json.models || typeof json.models !== 'object') throw new Error('"models" オブジェクトがありません');
-      const d = json.defaults || {};
-      if (typeof d.modelDir === 'string') cfg.modelDir = d.modelDir;
-      if (typeof d.collisionDir === 'string') cfg.collisionDir = d.collisionDir;
-      if (isNum(d.rotationY)) cfg.rotationYDeg = d.rotationY;
-      if (d.fit && d.fit.mode === 'maxDimension' && isNum(d.fit.size) && d.fit.size > 0) cfg.fit = { mode: 'maxDimension', size: d.fit.size, recenter: d.fit.recenter !== false };
-      else if (d.fit && d.fit.mode === 'scale' && isNum(d.fit.scale) && d.fit.scale > 0) cfg.fit = { mode: 'scale', scale: d.fit.scale, recenter: d.fit.recenter !== false };
-      for (const id of Object.keys(json.models)) entries.set(id, normalizeEntry(id, json.models[id]));
-      manifestOk = true;
-    }).catch((e) => {
-      clearTimeout(timer);
-      warn(`${cfg.manifestUrl} を読み込めませんでした (${e && e.message ? e.message : e})。規約パス(models/<id>.glb)で試行し、失敗した機体は従来の手続き生成モデルを使用します`);
-    });
-    return manifestPromise;
+  function url(file) {
+    const base = (state.cfg && state.cfg.baseDir) || 'models/';
+    return base + file;
   }
 
-  // ---------------------------------------------------------------
-  // GLB 読み込み
-  // ---------------------------------------------------------------
-  function loadGlb(url) {
-    if (glbCache.has(url)) return glbCache.get(url);
-    const p = new Promise((resolve) => {
-      if (typeof THREE === 'undefined' || typeof THREE.GLTFLoader !== 'function') {
-        warn('THREE.GLTFLoader が利用できません(CDN読込失敗の可能性)。外部モデルは使用せず従来のモデルで続行します');
-        resolve(null); return;
+  // ---------------------------------------------------------------- init
+  function init() {
+    if (state.initP) return state.initP;
+    state.initP = fetch('models/models.json', { cache: 'no-cache' })
+      .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then((cfg) => { state.cfg = cfg; state.entries = cfg.models || {}; return cfg; })
+      .catch((e) => {
+        state.entries = {};
+        warn('models/models.json を読めません。手続き生成モデルのまま動作します。' +
+          ' (file:// で開いている場合は serve.bat / serve.sh でローカルサーバー経由にしてください)', e);
+        return null;
+      });
+    return state.initP;
+  }
+
+  // ---------------------------------------------------------------- collision JSON
+  function loadCollision(id) {
+    if (state.col[id]) return state.col[id].promise;
+    const ent = state.entries[id];
+    const rec = (state.col[id] = { data: null, promise: null });
+    if (!ent || !ent.collision) { rec.promise = Promise.resolve(null); return rec.promise; }
+    rec.promise = fetch(url(ent.collision))
+      .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then((j) => { rec.data = j; return j; })
+      .catch((e) => { warn('当たり判定JSONを読めません: ' + ent.collision, e); return null; });
+    return rec.promise;
+  }
+
+  // ---------------------------------------------------------------- GLB
+  function fixMaterials(root) {
+    const T = window.THREE;
+    root.traverse((o) => {
+      if (!o.isMesh) return;
+      o.frustumCulled = false;   // logarithmicDepthBuffer + 大型機での取りこぼし防止
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of mats) {
+        if (!m) continue;
+        // 本ゲームのレンダラーは outputEncoding 未設定(リニア出力)。
+        // sRGBのまま渡すと暗くなるので、テクスチャはリニア扱いに揃える。
+        for (const k of ['map', 'emissiveMap']) {
+          if (m[k]) { m[k].encoding = T.LinearEncoding; m[k].needsUpdate = true; }
+        }
+        // 環境マップが無いので金属感の強い材質は暗く沈む → 上限を設ける
+        if (m.isMeshStandardMaterial && m.metalness > 0.25) m.metalness = 0.25;
+        m.needsUpdate = true;
       }
-      let done = false;
-      const timer = setTimeout(() => { if (!done) { done = true; warn(`${url}: 読み込みタイムアウト(${cfg.glbTimeoutMs}ms)`); resolve(null); } }, cfg.glbTimeoutMs);
-      const finish = (v, msg) => { if (done) return; done = true; clearTimeout(timer); if (msg) warn(msg); resolve(v); };
-      try {
-        if (!gltfLoader) gltfLoader = new THREE.GLTFLoader();
-        gltfLoader.load(url,
-          (gltf) => finish(gltf && gltf.scene ? gltf.scene : null, gltf && gltf.scene ? null : `${url}: シーンが含まれていません`),
-          undefined,
-          (err) => finish(null, `${url}: 読み込みに失敗しました (${err && err.message ? err.message : err})`));
-      } catch (e) { finish(null, `${url}: ${e && e.message ? e.message : e}`); }
     });
-    glbCache.set(url, p);
-    return p;
   }
 
-  // 既存の applyAircraftModel と同じ正規化: 回転 → 最大寸法をsizeに拡縮 → バウンディングボックス中心を原点へ
-  function computeFit(src, e) {
-    const tmp = src.clone(true);
-    tmp.rotation.y = e.rotationYDeg * Math.PI / 180;
-    tmp.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(tmp);
-    if (box.isEmpty()) return null;
-    const size = box.getSize(new THREE.Vector3());
-    const maxD = Math.max(size.x, size.y, size.z);
-    if (!(maxD > 0) || !isFinite(maxD)) return null;
-    const scale = e.fit.mode === 'scale' ? e.fit.scale : e.fit.size / maxD;
-    tmp.scale.setScalar(scale);
-    tmp.updateMatrixWorld(true);
-    box.setFromObject(tmp);
-    const pos = e.fit.recenter === false ? new THREE.Vector3() : box.getCenter(new THREE.Vector3()).negate();
-    pos.x += e.offset[0]; pos.y += e.offset[1]; pos.z += e.offset[2];
-    return { rotY: tmp.rotation.y, scale, position: pos };
-  }
-
-  // ---------------------------------------------------------------
-  // 機体ごとの読み込み（GLB と 当たり判定JSON を並行）
-  // ---------------------------------------------------------------
-  function load(id) {
-    let r = records.get(id);
-    if (r) return r.promise;
-    r = { phase: 'loading', rec: null, error: null };
-    records.set(id, r);
-    r.promise = ensureManifest().then(() => {
-      const e = entries.get(id) || conventionEntry(id);
-      const glbP = loadGlb(e.modelUrl).then((src) => {
-        if (!src) return null;
-        let fit = null;
-        try { fit = computeFit(src, e); } catch (err) { warn(`${e.modelUrl}: サイズ計算に失敗 (${err.message})`); }
-        if (!fit) { warn(`${e.modelUrl}: 有効なメッシュ/サイズがありません`); return null; }
-        return { id, source: src, fit, entry: e };
-      });
-      const colP = (NS.collision && e.collisionUrl) ? NS.collision.load(id, e.collisionUrl) : Promise.resolve(false);
-      return Promise.all([glbP, colP]).then(([rec]) => {
-        r.rec = rec; r.phase = rec ? 'ready' : 'failed';
-        if (!rec) r.error = 'model-unavailable';
-        return rec;
-      });
-    }).catch((err) => {
-      r.phase = 'failed'; r.error = err && err.message ? err.message : String(err);
-      warn(`${id}: ${r.error}`);
-      return null;
+  function loadGlb(id) {
+    if (state.glb[id]) return state.glb[id].promise;
+    const ent = state.entries[id];
+    const rec = (state.glb[id] = { status: 'loading', proto: null, promise: null });
+    if (!ent || !ent.glb || !window.THREE || !window.THREE.GLTFLoader) {
+      rec.status = 'failed'; rec.promise = Promise.resolve(null); return rec.promise;
+    }
+    rec.promise = new Promise((resolve) => {
+      new window.THREE.GLTFLoader().load(
+        url(ent.glb),
+        (gltf) => {
+          try {
+            rec.proto = buildProto(gltf.scene, (state.cfg && state.cfg.modelSize) || 11);
+            rec.status = 'ready';
+            flushPending(id);
+          } catch (e) { rec.status = 'failed'; warn('GLB処理に失敗: ' + ent.glb, e); }
+          resolve(rec.proto);
+        },
+        undefined,
+        (e) => { rec.status = 'failed'; warn('GLBを読めません: ' + ent.glb, e); resolve(null); }
+      );
     });
-    return r.promise;
+    return rec.promise;
   }
 
-  function createInstance(rec) {
-    const m = rec.source.clone(true);
-    m.rotation.y = rec.fit.rotY;
-    m.scale.setScalar(rec.fit.scale);
-    m.position.copy(rec.fit.position);
-    m.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-    return m;
+  // 正規化済みの「原型」を作る: 最大寸法 size(m)、原点=バウンディングボックス中心
+  function buildProto(scene, size) {
+    const T = window.THREE;
+    fixMaterials(scene);
+    scene.updateMatrixWorld(true);
+    const box = new T.Box3().setFromObject(scene);
+    const dim = box.getSize(new T.Vector3());
+    const ctr = box.getCenter(new T.Vector3());
+    const k = size / Math.max(dim.x, dim.y, dim.z, 1e-6);
+    const holder = new T.Group();
+    holder.name = 'ExtModel';
+    scene.scale.multiplyScalar(k);
+    scene.position.copy(ctr).multiplyScalar(-k);
+    holder.add(scene);
+    holder.updateMatrixWorld(true);
+    return { holder, k };
   }
 
-  /** target(機体メッシュのGroup) の子を外部GLBに差し替える。失敗時は何もしない(従来モデルのまま) */
+  // ---------------------------------------------------------------- 差し替え
+  function isLeft(n) { return /_L$/.test(n); }
+  function isRight(n) { return /_R$/.test(n); }
+
+  function instantiate(proto) {
+    const T = window.THREE;
+    const inst = proto.holder.clone(true);
+    const root = inst.children[0];                 // GLTFのシーン(正規化スケール付き)
+    const wingL = new T.Group(), wingR = new T.Group(), tailG = new T.Group();
+    wingL.name = 'wingL'; wingR.name = 'wingR'; tailG.name = 'tail';
+    const props = [], nozzles = [];
+
+    // 名前で部位に振り分け(翼・エンジンナセル・プロペラ・翼面マーキングは翼ごと、尾翼類は tail)
+    // GLB最上位ノード('01_Ki-48'等)の子だけを移動対象にする
+    const top = root.children.length === 1 && root.children[0].children.length ? root.children[0] : root;
+    for (const o of top.children.slice()) {
+      const n = o.name || '';
+      if (/^Propeller/.test(n)) props.push(o);
+      if (/^Nozzle/.test(n)) nozzles.push(o);
+      if (/^(Wing|Nacelle|Propeller|Decal_Wing|TipTank|GearPod)/.test(n)) {
+        if (isLeft(n)) wingL.add(o); else if (isRight(n)) wingR.add(o);
+      } else if (/^(Htail|Fin)/.test(n)) {
+        tailG.add(o);
+      }
+    }
+    top.add(wingL, wingR, tailG);
+    return { inst, top, wingL, wingR, tailG, props, nozzles };
+  }
+
+  // ノズル後端に炎メッシュ(ゲーム側が scale.y を増減する)を作る
+  function makeBurners(parts, proto) {
+    const T = window.THREE;
+    const list = [];
+    for (const nz of parts.nozzles) {
+      const b = new T.Box3().setFromObject(nz);
+      if (b.isEmpty()) continue;
+      // 世界座標 → 機体ローカル(inst は原点・無回転なので同値)
+      const c = b.getCenter(new T.Vector3()), s = b.getSize(new T.Vector3());
+      const r = Math.max(0.12, Math.min(s.x, s.y) * 0.42);
+      const geo = new T.ConeGeometry(r, r * 5.5, 10, 1, true);
+      geo.translate(0, r * 2.75, 0);                    // 底面が原点、先端が +Y
+      const mat = new T.MeshBasicMaterial({
+        color: 0xffa040, transparent: true, opacity: 0.8,
+        blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide,
+      });
+      const m = new T.Mesh(geo, mat);
+      m.rotation.x = -Math.PI / 2;                      // +Y → -Z(機体後方)
+      m.position.set(c.x, c.y, b.min.z);
+      m.frustumCulled = false;
+      parts.inst.add(m);
+      list.push(m);
+    }
+    return list;
+  }
+
+  function applyModel(target, id) {
+    const rec = state.glb[id];
+    if (!rec || rec.status !== 'ready' || !target) return;
+    if (target.userData.__extModelId === id && target.userData.__extModelObj) return;   // 二重適用防止
+    const T = window.THREE;
+
+    // 手続き生成の子(attach時点のスナップショット)を撤去 → 後から付くギア等は残る
+    const old = target.userData.__procChildren || [];
+    for (const c of old) target.remove(c);
+    if (target.userData.__extModelObj) target.remove(target.userData.__extModelObj);
+
+    const parts = instantiate(rec.proto);
+    parts.inst.updateMatrixWorld(true);                // 親に付ける前に実行 → ノズル位置は機体ローカル値
+    const burners = makeBurners(parts, rec.proto);
+    target.add(parts.inst);
+    target.userData.__extModelId = id;
+    target.userData.__extModelObj = parts.inst;
+
+    const ud = target.userData;
+    ud.wingL = parts.wingL; ud.wingR = parts.wingR; ud.tail = parts.tailG;
+
+    // プロペラ: ゲーム側は userData.propeller.rotation.z を加算するだけ → 全プロペラへ反映するプロキシ
+    if (parts.props.length) {
+      const props = parts.props;
+      ud.propeller = { rotation: {
+        get z() { return props[0].rotation.z; },
+        set z(v) { for (const p of props) p.rotation.z = v; },
+      } };
+    } else {
+      delete ud.propeller;
+    }
+    if (burners.length) ud.burners = burners; else delete ud.burners;
+    ud.extModel = true;
+  }
+
+  function flushPending(id) {
+    const list = state.pending[id];
+    if (!list) return;
+    delete state.pending[id];
+    for (const t of list) { try { applyModel(t, id); } catch (e) { warn('モデル適用に失敗: ' + id, e); } }
+  }
+
+  // ---------------------------------------------------------------- 公開API
   function attach(target, id) {
     if (!target || !id) return;
-    load(id).then((rec) => {
-      if (!rec || !target.parent) return;        // 読み込み失敗 / 既に破棄された機体
-      const model = createInstance(rec);
-      while (target.children.length) target.remove(target.children[0]);
-      target.add(model);
-      target.userData.glbModel = model;
-      target.userData.extModelId = id;
-      // 任意: 部位ノード名を指定すると、翼もげ等の既存演出が外部モデルのノードに対して動く
-      const vp = rec.entry.visualParts;
-      if (vp) {
-        for (const key of Object.keys(vp)) {
-          const node = model.getObjectByName(String(vp[key]));
-          if (node) target.userData[key] = node; else warn(`${id}: visualParts "${key}" のノード "${vp[key]}" がGLB内に見つかりません`);
-        }
-      }
-    }).catch((e) => warn(`${id}: モデル適用中にエラー (${e && e.message ? e.message : e})`));
+    try {
+      // この時点の子 = 手続き生成パーツ。GLB適用時に撤去する
+      target.userData.__procChildren = target.children.slice();
+      target.userData.__extModelObj = null;
+      target.userData.__extModelId = null;
+      const go = () => {
+        if (!state.entries[id]) return;
+        const rec = state.glb[id];
+        if (rec && rec.status === 'ready') { applyModel(target, id); return; }
+        if (rec && rec.status === 'failed') return;
+        (state.pending[id] = state.pending[id] || []).push(target);
+        loadGlb(id); loadCollision(id);
+      };
+      if (state.cfg) go(); else init().then(go);
+    } catch (e) { warn('attach失敗: ' + id, e); }
   }
 
-  function whenReady(ids, timeoutMs) {
+  function prefetch(ids) {
+    return whenReady(ids);
+  }
+
+  function whenReady(ids) {
     const list = Array.from(new Set((ids || []).filter(Boolean)));
-    const limit = isNum(timeoutMs) ? timeoutMs : cfg.startWaitMs;
-    let timer = null;
-    const timeout = new Promise((resolve) => { timer = setTimeout(() => resolve({ timedOut: true }), limit); });
-    const all = Promise.all(list.map((id) => load(id))).then(() => ({ timedOut: false }));
-    return Promise.race([all, timeout]).then((res) => {
-      clearTimeout(timer);
-      const ready = list.filter((id) => records.get(id) && records.get(id).phase === 'ready');
-      const failed = list.filter((id) => records.get(id) && records.get(id).phase === 'failed');
-      if (res.timedOut) warn(`モデル読込が${limit}ms以内に完了しなかったため、続行します(未完了の機体は読込完了後に自動で差し替わります)`);
-      return { timedOut: res.timedOut, ready, failed };
-    }, () => ({ timedOut: false, ready: [], failed: list }));
+    const all = init().then(() => Promise.all(list.map((id) => Promise.all([loadGlb(id), loadCollision(id)]))));
+    const timeout = new Promise((res) => setTimeout(res, 20000));   // 回線不良でも出撃を止めない
+    return Promise.race([all, timeout]).then(() => undefined, () => undefined);
   }
 
-  function prefetch(ids) { (ids || []).forEach((id) => { if (id) load(id); }); }
-
-  function init(opts) {
-    if (opts && typeof opts === 'object') {
-      if (typeof opts.manifestUrl === 'string') cfg.manifestUrl = opts.manifestUrl;
-      if (isNum(opts.startWaitMs)) cfg.startWaitMs = opts.startWaitMs;
-      if (isNum(opts.glbTimeoutMs)) cfg.glbTimeoutMs = opts.glbTimeoutMs;
-    }
-    return ensureManifest();
+  function collisionData(id) {
+    const r = state.col[id];
+    return r ? r.data : null;
   }
 
-  function report() {
-    const rows = [];
-    for (const [id, r] of records) rows.push({ id, phase: r.phase, collision: NS.collision ? (NS.collision.status(id) || {}).state : 'n/a' });
-    try { console.table(rows); } catch (e) {}
-    return { manifestOk, errors: errors.slice(), rows };
-  }
+  function hasModel(id) { return !!state.entries[id]; }
 
-  NS.models = {
-    init, attach, load, whenReady, prefetch, report, errors,
-    status: (id) => (records.get(id) ? records.get(id).phase : 'idle'),
-    isManifestLoaded: () => manifestOk,
-    _cfg: cfg, _entries: entries
-  };
-})(typeof window !== 'undefined' ? window : globalThis);
+  G.models = { init, attach, prefetch, whenReady, collisionData, hasModel, _state: state };
+})();
